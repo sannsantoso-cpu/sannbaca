@@ -1,0 +1,3174 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#F7F4EC">
+    <title>BacaanSann — Cozy CBR & CBZ Comic Reader</title>
+    <meta name="claude:search" content="A comic and book reader that opens files from your device and keeps them on a simple bookshelf. You read pages one at a time, two-up or as a vertical scroll. Also a CBZ or PDF reader.">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Plus Jakarta Sans & Inter (Clean Humanist/Geometric Sans-Serif) -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <!-- JSZip with resilient CDN fallback -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" crossorigin="anonymous"></script>
+    <script>
+        if (!window.JSZip) {
+            document.write('<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"><\/script>');
+        }
+    </script>
+    <!-- PDF.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://cdn.jsdelivr.net/npm/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Plus Jakarta Sans"', 'Inter', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
+                        display: ['"Plus Jakarta Sans"', 'Inter', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'sans-serif'],
+                        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+                    },
+                    colors: {
+                        paper: {
+                            bg: '#F7F4EC',
+                            card: '#FDFBF7',
+                            edge: '#E6DFD1',
+                            ink: '#24211E',
+                            muted: '#6E665B',
+                            accent: '#D96B27',
+                            accentHover: '#C25B1C'
+                        },
+                        theater: {
+                            950: '#09090b',
+                            900: '#121215',
+                            800: '#1c1c21',
+                            700: '#27272e',
+                            accent: '#6366f1',
+                            accentHover: '#4f46e5',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Dynamic Viewport Height & Safe Area Support for Mobile Browsers */
+        html, body {
+            height: 100%;
+            height: 100dvh;
+            width: 100%;
+            overflow: hidden;
+            overscroll-behavior: none;
+            -webkit-tap-highlight-color: transparent;
+            font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+
+        .app-shell {
+            height: 100%;
+            height: 100dvh;
+            width: 100%;
+        }
+
+        .safe-top {
+            padding-top: max(0.75rem, env(safe-area-inset-top));
+        }
+
+        .safe-top-compact {
+            padding-top: max(0.5rem, env(safe-area-inset-top));
+        }
+
+        .safe-bottom {
+            padding-bottom: max(0.625rem, env(safe-area-inset-bottom));
+        }
+
+        /* Hide scrollbars cleanly where appropriate */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(120, 113, 108, 0.35);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(120, 113, 108, 0.55);
+        }
+
+        /* Smooth toolbar transitions */
+        .toolbar-transition {
+            transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
+        }
+        .toolbar-hidden-top {
+            transform: translateY(-110%);
+            opacity: 0;
+            pointer-events: none;
+        }
+        .toolbar-hidden-bottom {
+            transform: translateY(110%);
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* Custom Range Slider */
+        input[type="range"] {
+            -webkit-appearance: none;
+            background: transparent;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 6px;
+            border-radius: 999px;
+            background: #27272e;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 20px;
+            width: 20px;
+            border-radius: 50%;
+            background: #D96B27;
+            margin-top: -7px;
+            box-shadow: 0 0 10px rgba(217, 107, 39, 0.55);
+            transition: transform 0.15s ease, background-color 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+            background: #ea7c38;
+        }
+
+        /* Prevent image dragging */
+        img {
+            user-select: none;
+            -webkit-user-drag: none;
+        }
+
+        /* Touch handling for Reader vs Webtoon */
+        .reader-touch-locked {
+            touch-action: none;
+            overscroll-behavior: none;
+        }
+        .reader-touch-webtoon {
+            touch-action: pan-y pinch-zoom;
+            overscroll-behavior-y: contain;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        /* Page Peel Canvas Overlay */
+        #peel-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100dvh;
+            z-index: 25;
+            pointer-events: none;
+        }
+
+        /* Broken White Organic Paper Texture for Paper-Style Library */
+        .broken-white-paper {
+            background-color: #F7F4EC;
+            background-image:
+                radial-gradient(ellipse at 18% 12%, rgba(255, 253, 248, 0.92) 0%, transparent 55%),
+                radial-gradient(ellipse at 85% 88%, rgba(232, 224, 207, 0.55) 0%, transparent 60%),
+                url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='paperGrain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0.33 0.33 0.33 0 0  0.33 0.33 0.33 0 0  0.33 0.33 0.33 0 0  0 0 0 0.055 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23paperGrain)'/%3E%3C/svg%3E");
+            color: #24211E;
+        }
+
+        /* Tactile Moleskine / Paper Sketchbook Journal Card */
+        .journal-book {
+            position: relative;
+            border-radius: 6px 14px 14px 6px;
+            background-color: #FDFBF7;
+            box-shadow:
+                3px 0 0 #EDE8DC,
+                4px 0 0 #D8D0C0,
+                7px 0 0 #F5F1E8,
+                8px 0 0 #CFC7B6,
+                0 14px 28px -12px rgba(36, 33, 30, 0.24),
+                0 4px 10px -3px rgba(36, 33, 30, 0.10);
+            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        @media (hover: hover) {
+            .journal-book:hover {
+                transform: translateY(-6px) rotate(-0.35deg);
+                box-shadow:
+                    4px 0 0 #EDE8DC,
+                    5px 0 0 #D8D0C0,
+                    8px 0 0 #F5F1E8,
+                    9px 0 0 #CFC7B6,
+                    0 24px 40px -14px rgba(36, 33, 30, 0.30),
+                    0 10px 20px -6px rgba(36, 33, 30, 0.14);
+            }
+        }
+
+        .journal-book:active {
+            transform: scale(0.985);
+        }
+
+        /* Realistic Spine Crease & Elastic Band */
+        .journal-spine {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            width: 14px;
+            border-radius: 6px 0 0 6px;
+            background: linear-gradient(
+                90deg,
+                rgba(0, 0, 0, 0.28) 0%,
+                rgba(255, 255, 255, 0.22) 26%,
+                rgba(0, 0, 0, 0.22) 56%,
+                rgba(255, 255, 255, 0.14) 72%,
+                rgba(0, 0, 0, 0.0) 100%
+            );
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        @media (min-width: 640px) {
+            .journal-spine {
+                width: 18px;
+            }
+        }
+
+        .journal-band {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            right: 11px;
+            width: 6px;
+            background: linear-gradient(90deg, rgba(36,33,30,0.82), rgba(55,50,45,0.9));
+            box-shadow: -1px 0 2px rgba(0,0,0,0.25), 1px 0 1px rgba(255,255,255,0.2);
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        @media (min-width: 640px) {
+            .journal-band {
+                right: 14px;
+                width: 7px;
+            }
+        }
+
+        /* Dotted Add-New Sketchbook Card */
+        .add-journal-card {
+            border-radius: 8px 16px 16px 8px;
+            background-color: rgba(253, 251, 247, 0.72);
+            border: 2px dashed #C9C0AE;
+            transition: all 0.22s ease;
+        }
+        .add-journal-card:hover, .add-journal-card:active {
+            background-color: #FDFBF7;
+            border-color: #D96B27;
+            transform: translateY(-3px);
+            box-shadow: 0 14px 28px -12px rgba(36, 33, 30, 0.15);
+        }
+    </style>
+<style>
+/* Zoom */
+#zoom-fab { position: fixed; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); z-index: 35; display: flex; background: rgb(24 24 27 / .88); border-radius: 999px; color: #fff; }
+#zoom-fab button { min-width: 44px; height: 44px; font-size: 20px; }
+#zoom-fab #zoom-fab-level { font-size: 12px; min-width: 52px; }
+#viewer-container.items-center { align-items: safe center; justify-content: safe center; }
+#viewer-container.zoomed, #viewer-container.zoomed * { touch-action: pan-x pan-y !important; }
+#reader-screen.is-zoomed #nav-zones { display: none !important; }
+/* Tampilan sederhana */
+#landing-screen, #landing-screen.broken-white-paper { background: #fff !important; background-image: none !important; }
+#landing-screen > header { background: #fff; border-color: #eee; backdrop-filter: none; }
+#demo-btn, #demo-btn-mobile, #shortcuts-btn, #peel-toggle-btn { display: none !important; }
+#landing-screen h2 { font-size: 1.15rem; }
+#browse-btn, #browse-btn-mobile { box-shadow: none; border-radius: 10px; }
+#library-search-input { background: #f4f4f5; border-color: transparent; border-radius: 10px; }
+.journal-book { border: 0 !important; border-radius: 8px !important; box-shadow: 0 1px 4px rgb(0 0 0 / .14) !important; transform: none !important; }
+.journal-book::before, .journal-book::after { display: none !important; }
+
+/* Zoom: tersembunyi saat tidak dipakai */
+#zoom-fab { opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
+#zoom-fab.show { opacity: 1; visibility: visible; }
+
+/* Liquid glass: layar utama */
+#landing-screen, #landing-screen.broken-white-paper {
+  background-color: #e9eefb !important;
+  background-image: radial-gradient(circle at 10% 8%, #a8c8ff 0, transparent 42%), radial-gradient(circle at 92% 28%, #f5b8e4 0, transparent 40%), radial-gradient(circle at 20% 78%, #a9efdc 0, transparent 42%), radial-gradient(circle at 88% 92%, #ffd6a5 0, transparent 40%) !important;
+}
+#landing-screen > header, #library-search-input, #browse-btn, #browse-btn-mobile, .journal-book {
+  background: linear-gradient(135deg, rgb(255 255 255 / .62), rgb(255 255 255 / .28)) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%);
+  border: 1px solid rgb(255 255 255 / .75) !important;
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / .9), 0 8px 28px rgb(40 50 90 / .14) !important;
+}
+#landing-screen > header { margin: max(8px, env(safe-area-inset-top, 0px)) 8px 0; padding-top: .6rem; border-radius: 26px; }
+#library-search-input, #browse-btn, #browse-btn-mobile { border-radius: 999px !important; color: #1d1d1f !important; }
+.journal-book { border-radius: 22px !important; overflow: hidden; }
+#browse-btn:active, #browse-btn-mobile:active, .journal-book:active { transform: scale(.97) !important; }
+
+/* Perapihan */
+#landing-screen > header { padding: .65rem .25rem !important; margin: max(10px, env(safe-area-inset-top, 0px)) 12px 0 !important; }
+#landing-screen > header svg { height: 2.25rem; }
+#library-search-input { font-size: 14px; }
+#landing-screen > div:nth-of-type(2), #drop-zone { padding-left: 16px !important; padding-right: 16px !important; }
+#landing-screen h2 { font-size: 1.5rem; letter-spacing: -.02em; color: #1d1d1f; }
+div:has(> .lib-filter-btn) { background: rgb(255 255 255 / .45) !important; border: 1px solid rgb(255 255 255 / .8) !important; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.lib-filter-btn { font-size: 12px !important; }
+#library-grid { gap: 20px 14px !important; }
+
+/* Sampul bersih: tanpa punggung buku & karet, lencana sejajar */
+.journal-spine, .journal-band { display: none !important; }
+.journal-book { background: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; border: 0 !important; border-radius: 18px !important; box-shadow: 0 6px 18px rgb(40 50 90 / .2) !important; }
+.journal-book [class*="left-5"] { left: .6rem !important; }
+.journal-book [class*="right-5"] { right: .6rem !important; }
+.journal-book [class*="top-2"] { top: .6rem !important; }
+.journal-book [class*="bottom-2"] { bottom: .85rem !important; }
+#library-grid h3 { font-size: 13px; color: #1d1d1f; }
+
+/* Responsif: ponsel kecil sampai desktop lebar */
+#landing-screen { min-width: 0; }
+#landing-screen .max-w-7xl { max-width: 1600px !important; }
+#landing-screen > header { width: auto !important; max-width: none !important; align-self: stretch; margin: max(10px, env(safe-area-inset-top, 0px)) clamp(8px, 2vw, 24px) 0 !important; padding: .6rem clamp(.65rem, 2vw, 1.5rem) !important; border-radius: 22px; box-sizing: border-box; }
+#landing-screen > div:nth-of-type(2) { padding: 14px clamp(14px, 3vw, 40px) 4px !important; }
+#drop-zone { padding: 12px clamp(14px, 3vw, 40px) calc(24px + env(safe-area-inset-bottom, 0px)) !important; }
+#library-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)) !important; gap: 20px clamp(12px, 2vw, 28px) !important; }
+.journal-book [class*="left-5"] { max-width: calc(100% - 3.6rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#library-grid h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (min-width: 640px) { #library-grid { grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)) !important; } }
+@media (min-width: 1280px) { #library-grid { grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)) !important; } }
+@media (max-width: 767px) {
+  #landing-screen > header > div { gap: .6rem; }
+  #landing-screen > header > div > div:last-child { width: 100%; }
+  #landing-screen > header svg { height: 2rem; }
+  #landing-screen > div:nth-of-type(2) { flex-direction: column; align-items: stretch !important; }
+  #landing-screen > div:nth-of-type(2) > div:last-child { max-width: 100%; }
+  #landing-screen h2 { font-size: 1.3rem; }
+}
+@media (max-width: 359px) { #browse-btn-mobile span { display: none; } }
+
+/* Pembaca: halaman maksimal seukuran layar pada 100%; zoom boleh lebih besar */
+#page-stage { padding: 0 !important; }
+#page-stage img { width: auto !important; height: auto !important; max-width: 100% !important; max-height: 100dvh !important; object-fit: contain; }
+#page-stage img[class*="49%"] { max-width: 49% !important; }
+#page-stage.scaled img { max-height: 100% !important; }
+@media (max-height: 480px) and (orientation: landscape) { #landing-screen > header { padding-top: .35rem !important; padding-bottom: .35rem !important; } #landing-screen h2 { display: none; } }
+.add-journal-card { background: linear-gradient(135deg, rgb(255 255 255 / .55), rgb(255 255 255 / .25)) !important; border: 1px solid rgb(255 255 255 / .8) !important; border-radius: 18px !important; -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: inset 0 1px 1px rgb(255 255 255 / .9), 0 6px 18px rgb(40 50 90 / .1) !important; }
+</style>
+</head>
+<body class="bg-theater-950 text-zinc-100 font-sans antialiased overflow-hidden app-shell flex flex-col select-none">
+
+    <!-- ==================== PAPER-STYLE LIBRARY & SHELF VIEW ==================== -->
+    <div id="landing-screen" class="broken-white-paper flex-1 flex flex-col h-full w-full max-w-full relative overflow-x-hidden overflow-y-hidden">
+        <!-- Fullscreen Drag-and-Drop Overlay for Library -->
+        <div id="library-drop-overlay" class="hidden fixed inset-0 z-40 bg-[#F7F4EC]/90 backdrop-blur-sm p-6 flex items-center justify-center pointer-events-none">
+            <div class="w-full max-w-xl border-2 border-dashed border-[#D96B27] bg-[#FDFBF7] rounded-3xl p-8 sm:p-12 text-center shadow-2xl">
+                <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-[#D96B27]/10 text-[#D96B27] flex items-center justify-center">
+                    <i data-lucide="book-plus" class="w-8 h-8"></i>
+                </div>
+                <h2 class="font-display text-xl sm:text-2xl font-bold tracking-tight text-[#24211E] mb-1">Lepaskan untuk Menambah ke Library</h2>
+                <p class="text-xs sm:text-sm text-[#6E665B]">CBZ, CBR, CB7, CBT, PDF, atau gambar</p>
+            </div>
+        </div>
+
+        <!-- Paper-Style Responsive Top Header -->
+        <header class="w-full px-4 sm:px-8 lg:px-10 safe-top pb-3.5 border-b border-[#E4DDD0]/80 bg-[#F7F4EC]/90 backdrop-blur-md z-20 shrink-0">
+            <div class="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                <!-- Top Row on Mobile: Brand Logo + Quick Action Buttons -->
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 56" class="h-10 sm:h-11 w-auto shrink-0" role="img" aria-label="BACAANsann Logo">
+                            <g transform="translate(4, 4)">
+                                <rect x="0" y="0" width="46" height="46" rx="10" fill="#E6DFD1" stroke="#24211E" stroke-width="2.4"/>
+                                <path d="M10 0 H32 L46 14 V36 C46 41.523 41.523 46 36 46 H10 C4.477 46 0 41.523 0 36 V10 C0 4.477 4.477 0 10 0 Z" fill="#FDFBF7" stroke="#24211E" stroke-width="2.4"/>
+                                <path d="M32 0 L32 6 C32 10.418 35.582 14 40 14 L46 14 Z" fill="#D96B27" stroke="#24211E" stroke-width="2.1" stroke-linejoin="round"/>
+                                <line x1="10" y1="21" x2="29" y2="21" stroke="#24211E" stroke-width="2.3" stroke-linecap="round"/>
+                                <line x1="10" y1="29" x2="24" y2="29" stroke="#6E665B" stroke-width="2.1" stroke-linecap="round"/>
+                            </g>
+                            <text x="62" y="36" font-family="'Plus Jakarta Sans', Inter, system-ui, sans-serif" font-size="24" letter-spacing="-0.6">
+                                <tspan font-weight="800" fill="#24211E">BACAAN</tspan><tspan font-weight="600" fill="#D96B27">sann</tspan>
+                            </text>
+                        </svg>
+                    </div>
+
+                    <!-- Mobile Primary Action Buttons (Always thumb-accessible) -->
+                    <div class="flex md:hidden items-center gap-2 shrink-0">
+                        <button id="demo-btn-mobile" type="button" title="Muat komik sampel 6 halaman" class="min-h-[40px] px-3 py-2 bg-[#EFECE3] active:bg-[#E5DFD2] text-[#24211E] font-medium text-xs rounded-full border border-[#D4CBB9] transition-all flex items-center gap-1.5 shadow-sm">
+                            <i data-lucide="sparkles" class="w-4 h-4 text-[#D96B27]"></i>
+                            <span>Sampel</span>
+                        </button>
+                        <button id="browse-btn-mobile" type="button" class="min-h-[40px] px-3.5 py-2 bg-[#24211E] active:bg-[#38332E] text-[#FDFBF7] font-medium text-xs rounded-full shadow-md transition-all flex items-center gap-1.5">
+                            <i data-lucide="plus" class="w-4 h-4 text-[#D96B27]"></i>
+                            <span>Tambah</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Second Row on Mobile / Right Side on Desktop: Search Input + Desktop Buttons -->
+                <div class="flex items-center gap-2.5 sm:gap-3 w-full md:w-auto justify-end">
+                    <div class="relative flex-1 md:w-64">
+                        <i data-lucide="search" class="w-4 h-4 text-[#7D7468] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                        <input id="library-search-input" type="search" placeholder="Cari judul..." class="w-full min-h-[40px] pl-9 pr-4 py-2 bg-[#FDFBF7] border border-[#D8D0C0] focus:border-[#D96B27] focus:outline-none rounded-full text-xs sm:text-sm text-[#24211E] placeholder-[#8C8275] shadow-inner transition-colors">
+                    </div>
+
+                    <button id="demo-btn" type="button" title="Muat komik sampel 6 halaman ke Library" class="hidden md:flex min-h-[40px] px-4 py-2 bg-[#EFECE3] hover:bg-[#E5DFD2] active:scale-95 text-[#24211E] font-medium text-xs sm:text-sm rounded-full border border-[#D4CBB9] transition-all items-center gap-1.5 shadow-sm shrink-0">
+                        <i data-lucide="sparkles" class="w-4 h-4 text-[#D96B27]"></i>
+                        <span>Sampel</span>
+                    </button>
+
+                    <button id="browse-btn" type="button" class="hidden md:flex min-h-[40px] px-4 py-2 bg-[#24211E] hover:bg-[#38332E] active:scale-95 text-[#FDFBF7] font-medium text-xs sm:text-sm rounded-full shadow-md transition-all items-center gap-1.5 shrink-0">
+                        <i data-lucide="plus" class="w-4 h-4 text-[#D96B27]"></i>
+                        <span>Tambah</span>
+                    </button>
+                    <!-- Mobile-friendly accept list so Android/iOS Files lets users pick .cbz and .cbr reliably -->
+                    <input type="file" id="file-input" accept=".cbz,.cbr,.cb7,.cbt,.zip,.rar,.7z,.tar,.pdf,image/*,*/*" multiple class="hidden">
+                </div>
+            </div>
+        </header>
+
+        <!-- Library Subheader: Clean Sans-Serif Intro & Paper Filter Pills -->
+        <div class="w-full max-w-7xl mx-auto px-4 sm:px-8 lg:px-10 pt-4 sm:pt-6 pb-2 flex flex-col sm:flex-row sm:items-end justify-between gap-3 z-10 shrink-0">
+            <div>
+                <h2 class="font-display text-xl sm:text-3xl font-bold text-[#24211E] tracking-tight">
+                    Rak Buku
+                </h2>
+            </div>
+
+            <!-- Horizontal Scrollable Filter Tabs for Thumb Comfort -->
+            <div class="flex items-center gap-1.5 bg-[#ECE6D8]/85 p-1 rounded-full border border-[#DDD5C5] overflow-x-auto no-scrollbar max-w-full self-start sm:self-auto">
+                <button data-lib-filter="all" class="lib-filter-btn min-h-[34px] px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all bg-[#FDFBF7] text-[#24211E] shadow-sm whitespace-nowrap">
+                    Semua (<span id="count-all">0</span>)
+                </button>
+                <button data-lib-filter="reading" class="lib-filter-btn min-h-[34px] px-3.5 py-1.5 rounded-full text-xs font-medium transition-all text-[#6E665B] hover:text-[#24211E] whitespace-nowrap">
+                    Dibaca (<span id="count-reading">0</span>)
+                </button>
+                <button data-lib-filter="finished" class="lib-filter-btn min-h-[34px] px-3.5 py-1.5 rounded-full text-xs font-medium transition-all text-[#6E665B] hover:text-[#24211E] whitespace-nowrap">
+                    Selesai (<span id="count-finished">0</span>)
+                </button>
+            </div>
+        </div>
+
+        <!-- Scrollable Sketchbook / Journal Shelf Area -->
+        <div id="drop-zone" class="flex-1 overflow-y-auto overflow-x-hidden px-4 sm:px-8 lg:px-10 py-4 sm:py-6 z-10" style="-webkit-overflow-scrolling: touch;">
+            <div class="max-w-7xl mx-auto">
+                <!-- Responsive Grid: 2 cols on mobile, 3 on small tablet, 4 on md, 5 on lg -->
+                <div id="library-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4 sm:gap-7 lg:gap-8 pb-10">
+                    <!-- Journal cards & "+ Add Sketchbook" slot injected dynamically -->
+                </div>
+            </div>
+        </div>
+        <span id="storage-mode-badge" class="hidden"></span>
+    </div>
+
+    <!-- ==================== RENAME JOURNAL MODAL ==================== -->
+    <div id="rename-modal" class="hidden fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="broken-white-paper border border-[#D8D0C0] rounded-3xl max-w-sm w-full p-6 shadow-2xl text-[#24211E]">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="font-display text-lg font-bold tracking-tight">Ubah Judul Jurnal</h3>
+                <button id="close-rename-btn" class="p-2 rounded-full hover:bg-[#E8E2D5] text-[#6E665B]">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <p class="text-xs text-[#6E665B] mb-4">Beri nama yang rapi untuk buku komik ini di rak Library kamu.</p>
+            <input id="rename-input" type="text" class="w-full px-3.5 py-2.5 bg-[#FDFBF7] border border-[#CFC7B6] focus:border-[#D96B27] focus:outline-none rounded-xl text-sm text-[#24211E] mb-5">
+            <div class="flex justify-end gap-2">
+                <button id="cancel-rename-btn" type="button" class="min-h-[40px] px-4 py-2 rounded-full text-xs font-medium bg-[#ECE6D8] hover:bg-[#E2DBD0] text-[#24211E]">Batal</button>
+                <button id="save-rename-btn" type="button" class="min-h-[40px] px-4 py-2 rounded-full text-xs font-medium bg-[#D96B27] hover:bg-[#C25B1C] text-white shadow-sm">Simpan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== LOADING OVERLAY ==================== -->
+    <div id="loading-overlay" class="hidden fixed inset-0 z-50 bg-theater-950/90 backdrop-blur-md flex flex-col items-center justify-center p-6">
+        <div class="w-full max-w-sm bg-theater-900 border border-zinc-800 rounded-3xl p-6 shadow-2xl flex flex-col items-center text-center">
+            <div class="w-12 h-12 rounded-2xl bg-[#D96B27]/20 text-[#D96B27] flex items-center justify-center mb-4 animate-pulse">
+                <i data-lucide="loader-2" class="w-6 h-6 animate-spin"></i>
+            </div>
+            <h3 id="loading-title" class="text-base font-semibold text-zinc-100 mb-1">Membuka Arsip...</h3>
+            <p id="loading-subtitle" class="text-xs text-zinc-400 mb-4 truncate w-full">Menyiapkan halaman</p>
+            <div class="w-full bg-zinc-800 h-2 rounded-full overflow-hidden">
+                <div id="loading-progress" class="bg-[#D96B27] h-full w-0 transition-all duration-200 rounded-full"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== ERROR / NOTIFICATION MODAL ==================== -->
+    <div id="toast-container" class="fixed top-4 right-4 left-4 sm:left-auto z-50 flex flex-col gap-2 sm:max-w-md pointer-events-none"></div>
+
+    <!-- ==================== READER VIEW ==================== -->
+    <div id="reader-screen" class="hidden flex-1 flex flex-col h-full w-full relative bg-theater-950 overflow-hidden">
+
+        <!-- TOP TOOLBAR (Responsive Mobile & Desktop) -->
+        <header id="top-toolbar" class="toolbar-transition fixed top-0 left-0 right-0 z-30 bg-theater-900/92 backdrop-blur-md border-b border-zinc-800/80 px-2.5 sm:px-5 safe-top-compact pb-2 flex items-center justify-between gap-1.5 sm:gap-2">
+            <!-- Left: Back to Library / Sidebar Toggle / Title -->
+            <div class="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink">
+                <button id="close-reader-btn" title="Kembali ke Library" class="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 active:bg-zinc-700 text-zinc-200 hover:text-white transition-colors flex items-center gap-1.5 text-xs font-medium shrink-0">
+                    <i data-lucide="library" class="w-4 h-4 text-[#D96B27]"></i>
+                    <span class="hidden sm:inline">Library</span>
+                </button>
+                <button id="toggle-sidebar-btn" title="Daftar Halaman (T)" class="min-h-[38px] min-w-[38px] p-2 rounded-xl hover:bg-zinc-800 active:bg-zinc-800 text-zinc-300 hover:text-white transition-colors flex items-center justify-center shrink-0">
+                    <i data-lucide="panel-left" class="w-4 h-4 sm:w-5 sm:h-5"></i>
+                </button>
+                <div class="h-5 w-[1px] bg-zinc-800 mx-0.5 hidden md:block"></div>
+                <h1 id="comic-title" class="text-xs sm:text-sm font-medium text-zinc-200 truncate max-w-[90px] sm:max-w-[180px] md:max-w-xs lg:max-w-md">
+                    Judul Komik
+                </h1>
+            </div>
+
+            <!-- Right Controls: Compact on Mobile, Expanded on Desktop -->
+            <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                <!-- Reading Layout Mode -->
+                <div class="flex items-center bg-zinc-950/85 p-0.5 sm:p-1 rounded-xl border border-zinc-800/80">
+                    <button data-mode="single" class="mode-btn min-h-[34px] px-2 sm:px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1 transition-colors bg-indigo-600 text-white" title="Satu Halaman (1)">
+                        <i data-lucide="file" class="w-3.5 h-3.5"></i>
+                        <span class="hidden md:inline">1 Hal</span>
+                    </button>
+                    <button data-mode="double" class="mode-btn min-h-[34px] px-2 sm:px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1 transition-colors text-zinc-400 hover:text-white" title="Dua Halaman / Spread (2)">
+                        <i data-lucide="columns" class="w-3.5 h-3.5"></i>
+                        <span class="hidden md:inline">2 Hal</span>
+                    </button>
+                    <button data-mode="webtoon" class="mode-btn min-h-[34px] px-2 sm:px-2.5 py-1 rounded-lg text-xs font-medium flex items-center gap-1 transition-colors text-zinc-400 hover:text-white" title="Gulir Vertikal Webtoon (3)">
+                        <i data-lucide="rows" class="w-3.5 h-3.5"></i>
+                        <span class="hidden md:inline">Webtoon</span>
+                    </button>
+                </div>
+
+                <!-- Cover Offset Toggle (Desktop direct button; also in mobile sheet) -->
+                <button id="cover-offset-btn" title="Mode Sampul Tunggal di Halaman Pertama" class="hidden min-h-[38px] p-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white text-xs font-medium items-center gap-1 transition-colors">
+                    <i data-lucide="book" class="w-4 h-4"></i>
+                    <span class="hidden lg:inline">Sampul</span>
+                </button>
+
+                <!-- Reading Direction Toggle (LTR vs RTL Manga) -->
+                <button id="direction-btn" title="Arah Baca (M)" class="min-h-[38px] px-2 sm:px-2.5 py-1.5 rounded-xl bg-zinc-900 border border-zinc-800 hover:border-zinc-700 text-zinc-300 text-xs font-medium flex items-center gap-1 transition-colors">
+                    <i data-lucide="arrow-right" id="direction-icon" class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-400"></i>
+                    <span id="direction-label" class="text-[11px] sm:text-xs">LTR</span>
+                </button>
+
+                <!-- Page Peel Effect Toggle -->
+                <button id="peel-toggle-btn" title="Efek Kelupas Halaman Buku (P)" class="min-h-[38px] px-2 sm:px-2.5 py-1.5 rounded-xl bg-indigo-600/20 border border-indigo-500/40 hover:border-indigo-400 text-indigo-300 text-xs font-medium flex items-center gap-1 transition-colors">
+                    <i data-lucide="sticky-note" class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-400"></i>
+                    <span id="peel-toggle-label" class="hidden sm:inline">Peel: ON</span>
+                </button>
+
+                <!-- Desktop Fit Mode Selector -->
+                <div class="hidden lg:flex items-center bg-zinc-950/80 p-1 rounded-xl border border-zinc-800/80">
+                    <button data-fit="height" class="fit-btn px-2 py-1.5 rounded-lg text-xs font-medium transition-colors bg-zinc-800 text-white" title="Sesuaikan Tinggi Layar">
+                        Fit H
+                    </button>
+                    <button data-fit="width" class="fit-btn px-2 py-1.5 rounded-lg text-xs font-medium transition-colors text-zinc-400 hover:text-white" title="Sesuaikan Lebar Layar">
+                        Fit W
+                    </button>
+                    <button data-fit="original" class="fit-btn px-2 py-1.5 rounded-lg text-xs font-medium transition-colors text-zinc-400 hover:text-white" title="Ukuran Asli (100%)">
+                        100%
+                    </button>
+                </div>
+
+                <!-- Desktop Zoom Controls -->
+                <div class="hidden xl:flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-xl px-1.5 py-1">
+                    <button id="zoom-out-btn" title="Perkecil (-)" class="p-1 rounded-lg hover:bg-zinc-800 text-zinc-400 hover:text-white">
+                        <i data-lucide="zoom-out" class="w-4 h-4"></i>
+                    </button>
+                    <span id="zoom-level" class="text-xs font-mono text-zinc-300 w-11 text-center">100%</span>
+                    <button id="zoom-in-btn" title="Perbesar (+)" class="p-1 rounded-lg hover:bg-zinc-800 text-zinc-400 hover:text-white">
+                        <i data-lucide="zoom-in" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <!-- Mobile / Tablet Display Options Sheet Trigger (Fit, Zoom, Cover, Fullscreen) -->
+                <button id="reader-more-btn" title="Pengaturan Tampilan & Zoom" class="xl:hidden min-h-[38px] min-w-[38px] p-2 rounded-xl bg-zinc-900 border border-zinc-800 hover:border-zinc-700 text-zinc-300 hover:text-white transition-colors flex items-center justify-center">
+                    <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
+                </button>
+
+                <!-- Help / Shortcuts (Desktop) -->
+                <button id="shortcuts-btn" title="Pintasan Keyboard (?)" class="hidden xl:flex p-2 rounded-xl hover:bg-zinc-800 text-zinc-400 hover:text-white transition-colors">
+                    <i data-lucide="help-circle" class="w-5 h-5"></i>
+                </button>
+
+                <!-- Fullscreen (Desktop) -->
+                <button id="fullscreen-btn" title="Layar Penuh (F)" class="hidden xl:flex p-2 rounded-xl hover:bg-zinc-800 text-zinc-400 hover:text-white transition-colors">
+                    <i data-lucide="maximize" class="w-5 h-5"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- MOBILE / COMPACT DISPLAY SETTINGS POPOVER -->
+        <div id="reader-settings-popover" class="hidden fixed right-2.5 sm:right-5 top-[58px] z-40 w-72 bg-theater-900/95 backdrop-blur-xl border border-zinc-800 rounded-2xl p-4 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Pengaturan Layar</span>
+                <button id="close-settings-popover-btn" class="p-1 rounded-lg text-zinc-400 hover:text-white">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <!-- Fit Mode -->
+            <div>
+                <label class="block text-[11px] text-zinc-400 mb-1.5">Penyesuaian Ukuran (Fit)</label>
+                <div class="grid grid-cols-3 gap-1.5 bg-zinc-950 p-1 rounded-xl border border-zinc-800">
+                    <button data-fit="height" class="fit-btn min-h-[34px] rounded-lg text-xs font-medium bg-zinc-800 text-white">Tinggi</button>
+                    <button data-fit="width" class="fit-btn min-h-[34px] rounded-lg text-xs font-medium text-zinc-400">Lebar</button>
+                    <button data-fit="original" class="fit-btn min-h-[34px] rounded-lg text-xs font-medium text-zinc-400">100%</button>
+                </div>
+            </div>
+
+            <!-- Zoom Controls -->
+            <div>
+                <label class="block text-[11px] text-zinc-400 mb-1.5">Perbesaran (Zoom)</label>
+                <div class="flex items-center justify-between bg-zinc-950 border border-zinc-800 rounded-xl p-1.5">
+                    <button id="zoom-out-btn-mobile" class="min-h-[36px] min-w-[40px] rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 flex items-center justify-center">
+                        <i data-lucide="zoom-out" class="w-4 h-4"></i>
+                    </button>
+                    <span id="zoom-level-mobile" class="text-xs font-mono text-zinc-200">100%</span>
+                    <button id="zoom-in-btn-mobile" class="min-h-[36px] min-w-[40px] rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 flex items-center justify-center">
+                        <i data-lucide="zoom-in" class="w-4 h-4"></i>
+                    </button>
+                    <button id="zoom-reset-btn-mobile" class="min-h-[36px] px-2.5 rounded-lg bg-zinc-800/70 hover:bg-zinc-700 text-[11px] text-zinc-300">
+                        Reset
+                    </button>
+                </div>
+            </div>
+
+            <!-- Cover Offset & Fullscreen Actions -->
+            <div class="grid grid-cols-2 gap-2 pt-1 border-t border-zinc-800/80">
+                <button id="cover-offset-btn-mobile" class="min-h-[38px] px-3 py-2 rounded-xl bg-zinc-800/90 text-zinc-300 text-xs font-medium flex items-center justify-center gap-1.5">
+                    <i data-lucide="book" class="w-3.5 h-3.5"></i>
+                    <span>Sampul: ON</span>
+                </button>
+                <button id="fullscreen-btn-mobile" class="min-h-[38px] px-3 py-2 rounded-xl bg-zinc-800/90 text-zinc-300 text-xs font-medium flex items-center justify-center gap-1.5">
+                    <i data-lucide="maximize" class="w-3.5 h-3.5"></i>
+                    <span>Layar Penuh</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- MAIN CONTENT WORKSPACE -->
+        <div class="flex-1 flex h-full w-full overflow-hidden relative">
+
+            <!-- COLLAPSIBLE THUMBNAIL SIDEBAR -->
+            <aside id="thumbnail-sidebar" class="w-56 sm:w-64 bg-theater-900/95 backdrop-blur-md border-r border-zinc-800/80 flex flex-col z-20 transition-all duration-300 -ml-56 sm:-ml-64 pt-14 pb-16 shrink-0">
+                <div class="px-4 py-2.5 border-b border-zinc-800/80 flex items-center justify-between">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Halaman</span>
+                    <span id="sidebar-count" class="text-xs text-zinc-500">0</span>
+                </div>
+                <div id="thumbnail-list" class="flex-1 overflow-y-auto p-3 grid grid-cols-2 gap-2.5 content-start" style="-webkit-overflow-scrolling: touch;">
+                    <!-- Thumbnails injected dynamically -->
+                </div>
+            </aside>
+
+            <!-- COMIC VIEWPORT CANVAS -->
+            <main id="viewer-container" class="reader-touch-locked flex-1 h-full w-full overflow-auto flex items-center justify-center relative bg-theater-950 focus:outline-none" tabindex="0">
+
+                <!-- Single / Double Page Stage -->
+                <div id="page-stage" class="min-h-full min-w-full flex items-center justify-center p-1.5 sm:p-4 transition-transform duration-150 origin-center">
+                    <!-- Images injected dynamically -->
+                </div>
+
+                <!-- Vertical Webtoon Stage -->
+                <div id="webtoon-stage" class="hidden w-full max-w-3xl mx-auto flex flex-col items-center py-16 px-1.5 sm:px-2 gap-1">
+                    <!-- All pages stacked vertically -->
+                </div>
+
+                <!-- Interactive 3D Page Peel Canvas -->
+                <canvas id="peel-canvas" class="hidden"></canvas>
+                <div id="zoom-fab">
+                    <button id="zoom-fab-out" type="button" aria-label="Perkecil">−</button>
+                    <button id="zoom-fab-level" type="button" aria-label="Kembali ke 100%">100%</button>
+                    <button id="zoom-fab-in" type="button" aria-label="Perbesar">+</button>
+                </div>
+
+                <!-- Clickable & Touch-Draggable Navigation Zones (Left / Center / Right) -->
+                <div id="nav-zones" class="reader-touch-locked fixed inset-0 z-10 flex pointer-events-none">
+                    <div id="zone-left" class="reader-touch-locked w-[28%] sm:w-1/4 h-full pointer-events-auto cursor-grab active:cursor-grabbing group flex items-center justify-start pl-2 sm:pl-4" title="Ketuk atau geser untuk membalik satu lembar halaman">
+                        <div class="p-2.5 sm:p-3 rounded-full bg-black/50 text-white/70 opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-sm border border-white/10">
+                            <i data-lucide="chevron-left" class="w-5 h-5 sm:w-6 sm:h-6"></i>
+                        </div>
+                    </div>
+                    <div id="zone-center" class="reader-touch-locked w-[44%] sm:w-2/4 h-full pointer-events-auto cursor-pointer" title="Ketuk untuk sembunyikan/tampilkan menu"></div>
+                    <div id="zone-right" class="reader-touch-locked w-[28%] sm:w-1/4 h-full pointer-events-auto cursor-grab active:cursor-grabbing group flex items-center justify-end pr-2 sm:pr-4" title="Ketuk atau geser untuk membalik satu lembar halaman">
+                        <div class="p-2.5 sm:p-3 rounded-full bg-black/50 text-white/70 opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-sm border border-white/10">
+                            <i data-lucide="chevron-right" class="w-5 h-5 sm:w-6 sm:h-6"></i>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+
+        <!-- BOTTOM SCRUBBER TOOLBAR (Safe Area Aware) -->
+        <footer id="bottom-toolbar" class="toolbar-transition fixed bottom-0 left-0 right-0 z-30 bg-theater-900/92 backdrop-blur-md border-t border-zinc-800/80 px-3 sm:px-6 pt-2.5 safe-bottom flex items-center gap-2.5 sm:gap-4">
+            <button id="prev-page-btn" class="min-h-[40px] min-w-[40px] p-2 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 active:bg-zinc-700 text-zinc-200 transition-colors disabled:opacity-40 flex items-center justify-center shrink-0" title="Halaman Sebelumnya">
+                <i data-lucide="chevron-left" class="w-5 h-5"></i>
+            </button>
+
+            <div class="flex-1 flex items-center gap-2.5 sm:gap-3 min-w-0">
+                <span id="page-indicator" class="text-xs sm:text-sm font-mono text-zinc-300 whitespace-nowrap min-w-[68px] sm:min-w-[82px] text-center">
+                    1 / 1
+                </span>
+                <input type="range" id="page-slider" min="0" max="0" value="0" class="flex-1 min-w-0">
+            </div>
+
+            <button id="next-page-btn" class="min-h-[40px] min-w-[40px] p-2 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 active:bg-zinc-700 text-zinc-200 transition-colors disabled:opacity-40 flex items-center justify-center shrink-0" title="Halaman Berikutnya">
+                <i data-lucide="chevron-right" class="w-5 h-5"></i>
+            </button>
+        </footer>
+    </div>
+
+    <!-- ==================== KEYBOARD SHORTCUTS MODAL ==================== -->
+    <div id="shortcuts-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-theater-900 border border-zinc-800 rounded-3xl max-w-md w-full p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-semibold text-white flex items-center gap-2">
+                    <i data-lucide="keyboard" class="w-5 h-5 text-indigo-400"></i>
+                    Pintasan Keyboard
+                </h3>
+                <button id="close-shortcuts-btn" class="p-1.5 rounded-xl hover:bg-zinc-800 text-zinc-400 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="space-y-2.5 text-sm">
+                <div class="flex justify-between py-1.5 border-b border-zinc-800/60">
+                    <span class="text-zinc-400">Halaman Berikutnya / Sebelumnya</span>
+                    <span class="font-mono text-xs bg-zinc-800 px-2 py-1 rounded text-zinc-200">← / → atau Spasi</span>
+                </div>
+                <div class="flex justify-between py-1.5 border-b border-zinc-800/60">
+                    <span class="text-zinc-400">Mode Single / Spread / Webtoon</span>
+                    <span class="font-mono text-xs bg-zinc-800 px-2 py-1 rounded text-zinc-200">1 / 2 / 3</span>
+                </div>
+                <div class="flex justify-between py-1.5 border-b border-zinc-800/60">
+                    <span class="text-zinc-400">Arah Manga (RTL) / Barat (LTR)</span>
+                    <span class="font-mono text-xs bg-zinc-800 px-2 py-1 rounded text-zinc-200">M</span>
+                </div>
+                <div class="flex justify-between py-1.5 border-b border-zinc-800/60">
+                    <span class="text-zinc-400">Aktif/Nonaktifkan Efek Page Peel</span>
+                    <span class="font-mono text-xs bg-zinc-800 px-2 py-1 rounded text-zinc-200">P</span>
+                </div>
+                <div class="flex justify-between py-1.5 border-b border-zinc-800/60">
+                    <span class="text-zinc-400">Tampilkan/Sembunyikan Thumbnail</span>
+                    <span class="font-mono text-xs bg-zinc-800 px-2 py-1 rounded text-zinc-200">T</span>
+                </div>
+                <div class="flex justify-between py-1.5 border-b border-zinc-800/60">
+                    <span class="text-zinc-400">Layar Penuh</span>
+                    <span class="font-mono text-xs bg-zinc-800 px-2 py-1 rounded text-zinc-200">F</span>
+                </div>
+                <div class="flex justify-between py-1.5">
+                    <span class="text-zinc-400">Perbesar / Perkecil / Reset</span>
+                    <span class="font-mono text-xs bg-zinc-800 px-2 py-1 rounded text-zinc-200">+ / - / 0</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== APPLICATION LOGIC ==================== -->
+    <script>
+        (function () {
+            function refreshIcons(root) {
+                if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                    window.lucide.createIcons(root ? { nodes: [root] } : undefined);
+                }
+            }
+            refreshIcons();
+
+            const isMobileViewport = () => window.innerWidth < 768;
+
+            // Lazy loader for libarchive.js (RAR4/RAR5 .cbr extractor)
+            let ArchiveModule = null;
+            let archiveLoadPromise = null;
+
+            async function getArchiveModule() {
+                if (ArchiveModule) return ArchiveModule;
+                if (!archiveLoadPromise) {
+                    archiveLoadPromise = (async () => {
+                        try {
+                            const mod = await import('https://cdn.jsdelivr.net/npm/libarchive.js@1.3.0/dist/libarchive.js');
+                            const Arch = mod.Archive;
+                            const workerUrl = 'https://cdn.jsdelivr.net/npm/libarchive.js@1.3.0/dist/worker-bundle.js';
+                            const workerBlob = new Blob([`importScripts("${workerUrl}");`], { type: 'application/javascript' });
+                            Arch.init({
+                                workerUrl: URL.createObjectURL(workerBlob)
+                            });
+                            ArchiveModule = Arch;
+                            return Arch;
+                        } catch (err) {
+                            console.warn('libarchive.js initialization error:', err);
+                            return null;
+                        }
+                    })();
+                }
+                return archiveLoadPromise;
+            }
+
+            // ==================== APPLICATION STATE ====================
+            const state = {
+                activeBookId: null,
+                title: '',
+                pages: [],
+                currentIndex: 0,
+                viewMode: 'single', // 'single' | 'double' | 'webtoon'
+                direction: 'ltr',   // 'ltr' | 'rtl'
+                fitMode: isMobileViewport() ? 'width' : 'height',
+                coverOffset: true,
+                peelEnabled: true,
+                zoom: 1.0,
+                sidebarOpen: false,
+                toolbarsVisible: true,
+                // Library state
+                libraryItems: [],
+                libraryFilter: 'all',
+                librarySearch: '',
+                renamingBookId: null,
+                usingMemoryFallback: false
+            };
+
+            // ==================== DOM ELEMENTS ====================
+            const els = {
+                landingScreen: document.getElementById('landing-screen'),
+                libraryDropOverlay: document.getElementById('library-drop-overlay'),
+                libraryGrid: document.getElementById('library-grid'),
+                librarySearchInput: document.getElementById('library-search-input'),
+                libFilterBtns: document.querySelectorAll('.lib-filter-btn'),
+                countAll: document.getElementById('count-all'),
+                countReading: document.getElementById('count-reading'),
+                countFinished: document.getElementById('count-finished'),
+                storageModeBadge: document.getElementById('storage-mode-badge'),
+                renameModal: document.getElementById('rename-modal'),
+                renameInput: document.getElementById('rename-input'),
+                closeRenameBtn: document.getElementById('close-rename-btn'),
+                cancelRenameBtn: document.getElementById('cancel-rename-btn'),
+                saveRenameBtn: document.getElementById('save-rename-btn'),
+
+                readerScreen: document.getElementById('reader-screen'),
+                dropZone: document.getElementById('drop-zone'),
+                fileInput: document.getElementById('file-input'),
+                browseBtn: document.getElementById('browse-btn'),
+                browseBtnMobile: document.getElementById('browse-btn-mobile'),
+                demoBtn: document.getElementById('demo-btn'),
+                demoBtnMobile: document.getElementById('demo-btn-mobile'),
+
+                loadingOverlay: document.getElementById('loading-overlay'),
+                loadingTitle: document.getElementById('loading-title'),
+                loadingSubtitle: document.getElementById('loading-subtitle'),
+                loadingProgress: document.getElementById('loading-progress'),
+                toastContainer: document.getElementById('toast-container'),
+
+                topToolbar: document.getElementById('top-toolbar'),
+                bottomToolbar: document.getElementById('bottom-toolbar'),
+                closeReaderBtn: document.getElementById('close-reader-btn'),
+                toggleSidebarBtn: document.getElementById('toggle-sidebar-btn'),
+                comicTitle: document.getElementById('comic-title'),
+
+                modeBtns: document.querySelectorAll('.mode-btn'),
+                coverOffsetBtn: document.getElementById('cover-offset-btn'),
+                coverOffsetBtnMobile: document.getElementById('cover-offset-btn-mobile'),
+                directionBtn: document.getElementById('direction-btn'),
+                directionIcon: document.getElementById('direction-icon'),
+                directionLabel: document.getElementById('direction-label'),
+                peelToggleBtn: document.getElementById('peel-toggle-btn'),
+                peelToggleLabel: document.getElementById('peel-toggle-label'),
+
+                fitBtns: document.querySelectorAll('.fit-btn'),
+                zoomOutBtn: document.getElementById('zoom-out-btn'),
+                zoomInBtn: document.getElementById('zoom-in-btn'),
+                zoomLevel: document.getElementById('zoom-level'),
+                zoomOutBtnMobile: document.getElementById('zoom-out-btn-mobile'),
+                zoomInBtnMobile: document.getElementById('zoom-in-btn-mobile'),
+                zoomResetBtnMobile: document.getElementById('zoom-reset-btn-mobile'),
+                zoomLevelMobile: document.getElementById('zoom-level-mobile'),
+
+                readerMoreBtn: document.getElementById('reader-more-btn'),
+                readerSettingsPopover: document.getElementById('reader-settings-popover'),
+                closeSettingsPopoverBtn: document.getElementById('close-settings-popover-btn'),
+
+                shortcutsBtn: document.getElementById('shortcuts-btn'),
+                shortcutsModal: document.getElementById('shortcuts-modal'),
+                closeShortcutsBtn: document.getElementById('close-shortcuts-btn'),
+                fullscreenBtn: document.getElementById('fullscreen-btn'),
+                fullscreenBtnMobile: document.getElementById('fullscreen-btn-mobile'),
+
+                thumbnailSidebar: document.getElementById('thumbnail-sidebar'),
+                sidebarCount: document.getElementById('sidebar-count'),
+                thumbnailList: document.getElementById('thumbnail-list'),
+                viewerContainer: document.getElementById('viewer-container'),
+                pageStage: document.getElementById('page-stage'),
+                webtoonStage: document.getElementById('webtoon-stage'),
+                peelCanvas: document.getElementById('peel-canvas'),
+                navZones: document.getElementById('nav-zones'),
+                zoneLeft: document.getElementById('zone-left'),
+                zoneCenter: document.getElementById('zone-center'),
+                zoneRight: document.getElementById('zone-right'),
+
+                prevPageBtn: document.getElementById('prev-page-btn'),
+                nextPageBtn: document.getElementById('next-page-btn'),
+                pageIndicator: document.getElementById('page-indicator'),
+                pageSlider: document.getElementById('page-slider')
+            };
+
+            // ==================== UTILITY FUNCTIONS ====================
+            const IMAGE_EXT_REGEX = /\.(jpe?g|png|webp|gif|bmp|avif)$/i;
+
+            function naturalSort(a, b) {
+                return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+            }
+
+            function getMimeType(filename) {
+                const ext = filename.split('.').pop().toLowerCase();
+                const map = {
+                    jpg: 'image/jpeg',
+                    jpeg: 'image/jpeg',
+                    png: 'image/png',
+                    webp: 'image/webp',
+                    gif: 'image/gif',
+                    bmp: 'image/bmp',
+                    avif: 'image/avif'
+                };
+                return map[ext] || 'image/jpeg';
+            }
+
+            function setLoading(show, title = 'Membuka Arsip...', subtitle = '', percent = 0) {
+                if (show) {
+                    els.loadingTitle.textContent = title;
+                    els.loadingSubtitle.textContent = subtitle;
+                    els.loadingProgress.style.width = `${percent}%`;
+                    els.loadingOverlay.classList.remove('hidden');
+                } else {
+                    els.loadingOverlay.classList.add('hidden');
+                }
+            }
+
+            function showToast(message, type = 'error') {
+                const toast = document.createElement('div');
+                const bgClass = type === 'error'
+                    ? 'bg-red-950/95 border-red-800 text-red-200'
+                    : 'bg-[#24211E]/95 border-[#D96B27]/60 text-[#FDFBF7]';
+                const iconName = type === 'error' ? 'alert-circle' : 'info';
+
+                toast.className = `pointer-events-auto flex items-start gap-3 p-3.5 sm:p-4 rounded-2xl border backdrop-blur-md shadow-2xl transition-all duration-300 transform translate-y-0 opacity-100 ${bgClass}`;
+                toast.innerHTML = `
+                    <i data-lucide="${iconName}" class="w-5 h-5 shrink-0 mt-0.5 text-[#D96B27]"></i>
+                    <div class="text-xs sm:text-sm leading-relaxed flex-1">${message}</div>
+                    <button class="text-current opacity-70 hover:opacity-100 p-1"><i data-lucide="x" class="w-4 h-4"></i></button>
+                `;
+                toast.querySelector('button').onclick = () => toast.remove();
+                els.toastContainer.appendChild(toast);
+                refreshIcons(toast);
+
+                setTimeout(() => {
+                    toast.style.opacity = '0';
+                    toast.style.transform = 'translateY(-10px)';
+                    setTimeout(() => toast.remove(), 300);
+                }, 4800);
+            }
+
+            function cleanupPages() {
+                state.pages.forEach(p => {
+                    if (p.url && p.url.startsWith('blob:')) {
+                        URL.revokeObjectURL(p.url);
+                    }
+                });
+                state.pages = [];
+            }
+
+            function loadImageElement(url) {
+                return new Promise(resolve => {
+                    const img = new Image();
+                    img.onload = () => resolve(img);
+                    img.onerror = () => resolve(null);
+                    img.src = url;
+                });
+            }
+
+            // ==================== PERSISTENT LIBRARY (INDEXEDDB + SAFE MEMORY FALLBACK) ====================
+            const DB_NAME = 'BacaanSannLibraryDB';
+            const DB_VERSION = 1;
+            const STORE_NAME = 'comics';
+            const memoryStore = new Map();
+
+            function markMemoryFallback() {
+                if (!state.usingMemoryFallback) {
+                    state.usingMemoryFallback = true;
+                    if (els.storageModeBadge) {
+                        els.storageModeBadge.textContent = 'Mode Sesi Sementara • Single-Leaf 3D Peel';
+                    }
+                }
+            }
+
+            function openLibraryDB() {
+                return new Promise((resolve, reject) => {
+                    try {
+                        if (!window.indexedDB) {
+                            reject(new Error('IndexedDB tidak tersedia'));
+                            return;
+                        }
+                        const request = window.indexedDB.open(DB_NAME, DB_VERSION);
+                        request.onupgradeneeded = event => {
+                            try {
+                                const db = event.target.result;
+                                if (!db.objectStoreNames.contains(STORE_NAME)) {
+                                    const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+                                    store.createIndex('updatedAt', 'updatedAt', { unique: false });
+                                }
+                            } catch (e) {
+                                reject(e);
+                            }
+                        };
+                        request.onsuccess = () => resolve(request.result);
+                        request.onerror = () => reject(request.error || new Error('Gagal membuka IndexedDB'));
+                    } catch (err) {
+                        reject(err);
+                    }
+                });
+            }
+
+            async function createCoverThumbnailDataUrl(imageUrl) {
+                try {
+                    const img = await loadImageElement(imageUrl);
+                    if (!img) return null;
+                    const canvas = document.createElement('canvas');
+                    const targetW = 320;
+                    const ratio = img.naturalHeight && img.naturalWidth ? (img.naturalHeight / img.naturalWidth) : 1.45;
+                    canvas.width = targetW;
+                    canvas.height = Math.round(targetW * ratio);
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                    return canvas.toDataURL('image/jpeg', 0.8);
+                } catch (_) {
+                    return null;
+                }
+            }
+
+            async function saveComicToLibrary(record) {
+                memoryStore.set(record.id, { ...record });
+                try {
+                    const db = await openLibraryDB();
+                    return await new Promise((resolve, reject) => {
+                        const tx = db.transaction(STORE_NAME, 'readwrite');
+                        tx.objectStore(STORE_NAME).put(record);
+                        tx.oncomplete = () => resolve(record);
+                        tx.onerror = () => reject(tx.error);
+                    });
+                } catch (err) {
+                    markMemoryFallback();
+                    return record;
+                }
+            }
+
+            async function getAllComicsFromLibrary() {
+                try {
+                    const db = await openLibraryDB();
+                    const dbItems = await new Promise((resolve, reject) => {
+                        const tx = db.transaction(STORE_NAME, 'readonly');
+                        const req = tx.objectStore(STORE_NAME).getAll();
+                        req.onsuccess = () => resolve(req.result || []);
+                        req.onerror = () => reject(req.error);
+                    });
+                    // Sync memoryStore with IndexedDB
+                    dbItems.forEach(item => memoryStore.set(item.id, item));
+                    dbItems.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+                    return dbItems;
+                } catch (err) {
+                    markMemoryFallback();
+                    const memList = Array.from(memoryStore.values());
+                    memList.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+                    return memList;
+                }
+            }
+
+            async function getComicRecordById(id) {
+                try {
+                    const db = await openLibraryDB();
+                    const rec = await new Promise((resolve, reject) => {
+                        const tx = db.transaction(STORE_NAME, 'readonly');
+                        const req = tx.objectStore(STORE_NAME).get(id);
+                        req.onsuccess = () => resolve(req.result || null);
+                        req.onerror = () => reject(req.error);
+                    });
+                    if (rec) return rec;
+                } catch (_) {
+                    markMemoryFallback();
+                }
+                return memoryStore.get(id) || null;
+            }
+
+            async function deleteComicFromLibrary(id) {
+                memoryStore.delete(id);
+                try {
+                    const db = await openLibraryDB();
+                    await new Promise((resolve, reject) => {
+                        const tx = db.transaction(STORE_NAME, 'readwrite');
+                        tx.objectStore(STORE_NAME).delete(id);
+                        tx.oncomplete = () => resolve();
+                        tx.onerror = () => reject(tx.error);
+                    });
+                } catch (_) {
+                    markMemoryFallback();
+                }
+                await refreshLibraryUI();
+                showToast('Jurnal komik dihapus dari Library.', 'info');
+            }
+
+            async function updateReadingProgressInDB() {
+                if (!state.activeBookId) return;
+                const record = await getComicRecordById(state.activeBookId);
+                if (!record) return;
+                record.lastPage = state.currentIndex;
+                record.updatedAt = Date.now();
+                await saveComicToLibrary(record);
+            }
+
+            async function refreshLibraryUI() {
+                state.libraryItems = await getAllComicsFromLibrary();
+                renderLibraryGrid();
+            }
+
+            function renderLibraryGrid() {
+                const allItems = state.libraryItems;
+                const readingItems = allItems.filter(item => (item.lastPage || 0) > 0 && (item.lastPage || 0) < (item.pageCount - 1));
+                const finishedItems = allItems.filter(item => item.pageCount > 1 && (item.lastPage || 0) >= (item.pageCount - 1));
+
+                els.countAll.textContent = allItems.length;
+                els.countReading.textContent = readingItems.length;
+                els.countFinished.textContent = finishedItems.length;
+
+                let filtered = allItems;
+                if (state.libraryFilter === 'reading') {
+                    filtered = readingItems;
+                } else if (state.libraryFilter === 'finished') {
+                    filtered = finishedItems;
+                }
+
+                if (state.librarySearch.trim()) {
+                    const q = state.librarySearch.trim().toLowerCase();
+                    filtered = filtered.filter(item => (item.title || '').toLowerCase().includes(q));
+                }
+
+                els.libraryGrid.innerHTML = '';
+
+                // First slot: Tactile "+ Tambah Komik" Sketchbook Card
+                const addCard = document.createElement('button');
+                addCard.type = 'button';
+                addCard.className = 'add-journal-card aspect-[2/3] p-4 sm:p-5 flex flex-col items-center justify-center text-center group cursor-pointer';
+                addCard.innerHTML = `
+                    <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[#EFECE3] group-hover:bg-[#D96B27]/15 text-[#6E665B] group-hover:text-[#D96B27] flex items-center justify-center mb-2.5 sm:mb-3 transition-colors shadow-inner">
+                        <i data-lucide="plus" class="w-6 h-6 sm:w-7 sm:h-7"></i>
+                    </div>
+                    <span class="font-display text-sm sm:text-base font-bold text-[#24211E] mb-1">Tambah Komik</span>
+                    <span class="text-[11px] sm:text-xs text-[#7D7468] leading-relaxed">CBZ, CBR, PDF, atau gambar</span>
+                `;
+                addCard.onclick = () => els.fileInput.click();
+                els.libraryGrid.appendChild(addCard);
+
+                // Render each comic as a Moleskine / Paper Sketchbook Journal
+                filtered.forEach(item => {
+                    const pageCount = item.pageCount || 1;
+                    const lastPage = Math.min(pageCount - 1, Math.max(0, item.lastPage || 0));
+                    const isFinished = pageCount > 1 && lastPage >= pageCount - 1;
+                    const progressPct = pageCount > 1 ? Math.round(((lastPage + 1) / pageCount) * 100) : 100;
+
+                    const badgeText = isFinished
+                        ? 'Selesai'
+                        : (lastPage > 0 ? `Hal. ${lastPage + 1}/${pageCount}` : `${pageCount} Hal`);
+
+                    const badgeColor = isFinished
+                        ? 'bg-emerald-700 text-white'
+                        : (lastPage > 0 ? 'bg-[#D96B27] text-white' : 'bg-[#24211E]/85 text-[#FDFBF7]');
+
+                    const card = document.createElement('div');
+                    card.className = 'group flex flex-col min-w-0';
+                    card.innerHTML = `
+                        <div class="journal-book aspect-[2/3] w-full overflow-hidden cursor-pointer border border-[#D4CBB9] relative" data-open-id="${item.id}">
+                            <!-- Realistic Moleskine Spine & Elastic Band -->
+                            <div class="journal-spine"></div>
+                            <div class="journal-band"></div>
+
+                            <!-- Cover Artwork -->
+                            ${item.coverThumb
+                                ? `<img src="${item.coverThumb}" alt="${escapeHtml(item.title)}" class="w-full h-full object-cover">`
+                                : `<div class="w-full h-full bg-[#EAE3D2] flex flex-col items-center justify-center p-4 text-center">
+                                       <i data-lucide="book-open" class="w-9 h-9 text-[#8A8073] mb-2"></i>
+                                       <span class="font-display text-xs sm:text-sm font-bold text-[#24211E] line-clamp-3">${escapeHtml(item.title)}</span>
+                                   </div>`
+                            }
+
+                            <!-- Top Bookmark Ribbon / Status Badge -->
+                            <div class="absolute top-2.5 left-5 sm:left-6 z-20 px-2 py-0.5 rounded-full text-[10px] font-semibold tracking-wide shadow-md ${badgeColor}">
+                                ${badgeText}
+                            </div>
+
+                            <!-- Format Pill -->
+                            <div class="absolute bottom-2.5 left-5 sm:left-6 z-20 px-1.5 sm:px-2 py-0.5 rounded bg-[#FDFBF7]/90 backdrop-blur-sm border border-[#D8D0C0] text-[9px] sm:text-[10px] font-mono font-bold text-[#24211E] uppercase">
+                                ${escapeHtml(item.format || 'CBZ')}
+                            </div>
+
+                            <!-- Touch-Accessible Action Buttons (Always visible on mobile, hover-enhanced on desktop) -->
+                            <div class="absolute top-2 right-5 sm:right-6 z-20 flex flex-col gap-1.5 opacity-95 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity">
+                                <button type="button" data-rename-id="${item.id}" title="Ubah Judul" class="w-8 h-8 rounded-full bg-[#FDFBF7]/95 hover:bg-[#FDFBF7] active:scale-95 text-[#24211E] shadow-md border border-[#D8D0C0] flex items-center justify-center transition-transform">
+                                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                                </button>
+                                <button type="button" data-delete-id="${item.id}" title="Hapus dari Library" class="w-8 h-8 rounded-full bg-[#FDFBF7]/95 hover:bg-red-600 active:scale-95 text-[#24211E] hover:text-white shadow-md border border-[#D8D0C0] flex items-center justify-center transition-transform">
+                                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                </button>
+                            </div>
+
+                            <!-- Subtle Bottom Progress Line -->
+                            <div class="absolute bottom-0 left-0 right-0 h-1 bg-black/20 z-20">
+                                <div class="h-full bg-[#D96B27] transition-all" style="width: ${lastPage > 0 || isFinished ? progressPct : 0}%"></div>
+                            </div>
+                        </div>
+
+                        <!-- Journal Title & Metadata underneath -->
+                        <div class="pt-2.5 pl-1 pr-1.5 min-w-0">
+                            <h3 class="font-display text-sm sm:text-[15px] font-bold text-[#24211E] leading-snug line-clamp-1 group-hover:text-[#D96B27] transition-colors cursor-pointer" data-open-id="${item.id}">
+                                ${escapeHtml(item.title)}
+                            </h3>
+                            <p class="text-[11px] text-[#7D7468] mt-0.5 flex items-center justify-between gap-1">
+                                <span>${pageCount} hal</span>
+                                <span class="truncate">${formatRelativeDate(item.updatedAt)}</span>
+                            </p>
+                        </div>
+                    `;
+
+                    card.querySelectorAll('[data-open-id]').forEach(el => {
+                        el.addEventListener('click', () => openComicFromLibrary(item.id));
+                    });
+
+                    const renameBtn = card.querySelector('[data-rename-id]');
+                    if (renameBtn) {
+                        renameBtn.addEventListener('click', e => {
+                            e.stopPropagation();
+                            openRenameModal(item);
+                        });
+                    }
+
+                    const deleteBtn = card.querySelector('[data-delete-id]');
+                    if (deleteBtn) {
+                        deleteBtn.addEventListener('click', e => {
+                            e.stopPropagation();
+                            deleteComicFromLibrary(item.id);
+                        });
+                    }
+
+                    els.libraryGrid.appendChild(card);
+                });
+
+                // Empty library prompt card
+                if (allItems.length === 0) {
+                    const samplePrompt = document.createElement('div');
+                    samplePrompt.className = 'col-span-1 sm:col-span-2 md:col-span-3 lg:col-span-4 rounded-3xl bg-[#FDFBF7]/90 border border-[#DFD7C8] p-5 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 sm:gap-6 shadow-sm';
+                    samplePrompt.innerHTML = `
+                        <div class="max-w-md">
+                            <span class="inline-block text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-[#D96B27] mb-1">Rak Masih Kosong</span>
+                            <h3 class="font-display text-lg sm:text-2xl font-bold tracking-tight text-[#24211E] mb-1.5">Mulai isi meja bacamu</h3>
+                            <p class="text-xs sm:text-sm text-[#6E665B] leading-relaxed">
+                                Unggah arsip komik <strong>.CBZ</strong> atau <strong>.CBR</strong> dari perangkatmu, atau muat komik sampel 6 halaman untuk mencoba efek membalik halaman 3D.
+                            </p>
+                        </div>
+                        <button id="empty-sample-cta" type="button" class="min-h-[42px] px-5 py-2.5 bg-[#D96B27] hover:bg-[#C25B1C] active:scale-95 text-white text-xs sm:text-sm font-semibold rounded-full shadow-md transition-all flex items-center gap-2 shrink-0">
+                            <i data-lucide="sparkles" class="w-4 h-4"></i>
+                            Muat Komik Sampel
+                        </button>
+                    `;
+                    samplePrompt.querySelector('#empty-sample-cta').onclick = () => generateSampleComic();
+                    els.libraryGrid.appendChild(samplePrompt);
+                }
+
+                refreshIcons(els.libraryGrid);
+            }
+
+            function escapeHtml(str) {
+                return String(str || '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;');
+            }
+
+            function formatRelativeDate(ts) {
+                if (!ts) return 'Baru saja';
+                const diffMins = Math.floor((Date.now() - ts) / 60000);
+                if (diffMins < 1) return 'Baru saja';
+                if (diffMins < 60) return `${diffMins} mnt lalu`;
+                const diffHours = Math.floor(diffMins / 60);
+                if (diffHours < 24) return `${diffHours} jam lalu`;
+                const diffDays = Math.floor(diffHours / 24);
+                return `${diffDays} hr lalu`;
+            }
+
+            function openRenameModal(item) {
+                state.renamingBookId = item.id;
+                els.renameInput.value = item.title;
+                els.renameModal.classList.remove('hidden');
+                setTimeout(() => els.renameInput.focus(), 50);
+            }
+
+            function closeRenameModal() {
+                state.renamingBookId = null;
+                els.renameModal.classList.add('hidden');
+            }
+
+            async function commitRename() {
+                if (!state.renamingBookId) return;
+                const newTitle = els.renameInput.value.trim();
+                if (!newTitle) return;
+                const record = await getComicRecordById(state.renamingBookId);
+                if (record) {
+                    record.title = newTitle;
+                    await saveComicToLibrary(record);
+                    await refreshLibraryUI();
+                    showToast('Judul jurnal diperbarui.', 'info');
+                }
+                closeRenameModal();
+            }
+
+            async function openComicFromLibrary(id) {
+                const record = await getComicRecordById(id);
+                if (!record) {
+                    showToast('Komik tidak ditemukan di Library.', 'error');
+                    return;
+                }
+
+                if (record.isSample && !record.fileBlob) {
+                    await generateSampleComic(record.id, record.lastPage || 0, record.title);
+                    return;
+                }
+
+                if (!record.fileBlob) {
+                    showToast('Data file arsip tidak tersedia.', 'error');
+                    return;
+                }
+
+                cleanupPages();
+                try {
+                    const { pages } = await extractPages(record.fileBlob);
+
+                    state.activeBookId = record.id;
+                    state.title = record.title;
+                    state.pages = pages;
+                    state.currentIndex = Math.min(pages.length - 1, Math.max(0, record.lastPage || 0));
+                    state.zoom = 1.0;
+
+                    record.updatedAt = Date.now();
+                    await saveComicToLibrary(record);
+
+                    openReader();
+                } catch (err) {
+                    showToast(err.message, 'error');
+                } finally {
+                    setLoading(false);
+                }
+            }
+
+            // ==================== ARCHIVE EXTRACTION ====================
+            async function detectArchiveType(file) {
+                const slice = file.slice(0, 8);
+                const buffer = await slice.arrayBuffer();
+                const bytes = new Uint8Array(buffer);
+
+                // ZIP Magic Bytes: PK\x03\x04 or PK\x05\x06 (empty) or PK\x07\x08
+                if (bytes[0] === 0x50 && bytes[1] === 0x4B) {
+                    return 'zip';
+                }
+                // RAR Magic Bytes: Rar!\x1A\x07
+                if (bytes[0] === 0x52 && bytes[1] === 0x61 && bytes[2] === 0x72 && bytes[3] === 0x21) {
+                    return 'rar';
+                }
+                if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) return 'pdf';
+                if (bytes[0] === 0x37 && bytes[1] === 0x7A && bytes[2] === 0xBC && bytes[3] === 0xAF) return '7z';
+                const tarSig = new TextDecoder().decode(await file.slice(257, 262).arrayBuffer());
+                if (tarSig === 'ustar') return 'tar';
+
+                const lower = (file.name || '').toLowerCase();
+                if (lower.endsWith('.cbz') || lower.endsWith('.zip')) return 'zip';
+                if (lower.endsWith('.cbr') || lower.endsWith('.rar')) return 'rar';
+                if (lower.endsWith('.pdf')) return 'pdf';
+                if (lower.endsWith('.cb7') || lower.endsWith('.7z')) return '7z';
+                if (lower.endsWith('.cbt') || lower.endsWith('.tar')) return 'tar';
+                return 'unknown';
+            }
+
+            // Built-in fallback ZIP extractor (Deflate via DecompressionStream + Stored entries)
+            async function extractZipNativeFallback(file) {
+                const buffer = await file.arrayBuffer();
+                const view = new DataView(buffer);
+                const bytes = new Uint8Array(buffer);
+                const entries = [];
+                let offset = 0;
+
+                while (offset + 30 <= bytes.length) {
+                    const sig = view.getUint32(offset, true);
+                    if (sig !== 0x04034b50) break;
+
+                    const flags = view.getUint16(offset + 6, true);
+                    const method = view.getUint16(offset + 8, true);
+                    const compressedSize = view.getUint32(offset + 18, true);
+                    const fileNameLen = view.getUint16(offset + 26, true);
+                    const extraLen = view.getUint16(offset + 28, true);
+
+                    if (flags & 0x08) {
+                        throw new Error('Arsip ZIP memakai data descriptor; membutuhkan pustaka JSZip.');
+                    }
+
+                    const nameBytes = bytes.slice(offset + 30, offset + 30 + fileNameLen);
+                    const fileName = new TextDecoder().decode(nameBytes);
+                    const dataStart = offset + 30 + fileNameLen + extraLen;
+                    const dataEnd = dataStart + compressedSize;
+                    if (dataEnd > bytes.length) break;
+
+                    if (!fileName.endsWith('/') && !fileName.startsWith('__MACOSX/') && IMAGE_EXT_REGEX.test(fileName)) {
+                        const rawChunk = bytes.slice(dataStart, dataEnd);
+                        entries.push({ name: fileName, method, rawChunk });
+                    }
+                    offset = dataEnd;
+                }
+
+                if (entries.length === 0) {
+                    throw new Error('Tidak ditemukan gambar halaman di dalam arsip CBZ/ZIP.');
+                }
+
+                entries.sort(naturalSort);
+                const extracted = [];
+
+                for (let i = 0; i < entries.length; i++) {
+                    const item = entries[i];
+                    let imgBlob;
+                    if (item.method === 0) {
+                        imgBlob = new Blob([item.rawChunk], { type: getMimeType(item.name) });
+                    } else if (item.method === 8 && typeof DecompressionStream !== 'undefined') {
+                        const ds = new DecompressionStream('deflate-raw');
+                        const writer = ds.writable.getWriter();
+                        writer.write(item.rawChunk);
+                        writer.close();
+                        const ab = await new Response(ds.readable).arrayBuffer();
+                        imgBlob = new Blob([ab], { type: getMimeType(item.name) });
+                    } else {
+                        throw new Error('Browser tidak mendukung metode kompresi ZIP ini.');
+                    }
+
+                    extracted.push({
+                        name: item.name,
+                        url: URL.createObjectURL(imgBlob)
+                    });
+                }
+                return extracted;
+            }
+
+            async function extractCBZ(file) {
+                setLoading(true, 'Mengekstrak Arsip CBZ...', file.name || 'Komik', 10);
+
+                if (!window.JSZip) {
+                    return await extractZipNativeFallback(file);
+                }
+
+                const zip = await window.JSZip.loadAsync(file);
+                const imageEntries = [];
+
+                zip.forEach((relativePath, zipEntry) => {
+                    if (!zipEntry.dir && !relativePath.startsWith('__MACOSX/') && IMAGE_EXT_REGEX.test(relativePath)) {
+                        imageEntries.push(zipEntry);
+                    }
+                });
+
+                if (imageEntries.length === 0) {
+                    throw new Error('Tidak ditemukan file gambar (JPG, PNG, WEBP) di dalam arsip CBZ ini.');
+                }
+
+                imageEntries.sort(naturalSort);
+
+                const extracted = [];
+                for (let i = 0; i < imageEntries.length; i++) {
+                    const entry = imageEntries[i];
+                    const blob = await entry.async('blob');
+                    const typedBlob = new Blob([blob], { type: getMimeType(entry.name) });
+                    extracted.push({
+                        name: entry.name,
+                        url: URL.createObjectURL(typedBlob)
+                    });
+
+                    if (i % 5 === 0 || i === imageEntries.length - 1) {
+                        const pct = 15 + Math.round(((i + 1) / imageEntries.length) * 85);
+                        setLoading(true, 'Mengekstrak Arsip CBZ...', `Halaman ${i + 1} dari ${imageEntries.length}`, pct);
+                    }
+                }
+
+                return extracted;
+            }
+
+            async function extractCBR(file) {
+                setLoading(true, 'Memuat Ekstraktor RAR...', 'Menyiapkan modul WebAssembly', 15);
+                const Arch = await getArchiveModule();
+                if (!Arch) {
+                    throw new Error('Modul pembaca CBR gagal dimuat. Pastikan koneksi internet aktif saat membuka file .CBR pertama kali.');
+                }
+
+                setLoading(true, 'Mengekstrak Arsip CBR...', file.name || 'Komik', 30);
+                const archive = await Arch.open(file);
+                const obj = await archive.extractFiles();
+
+                const flatFiles = [];
+                function traverse(node, pathPrefix = '') {
+                    for (const key in node) {
+                        if (!Object.prototype.hasOwnProperty.call(node, key)) continue;
+                        const val = node[key];
+                        const currentPath = pathPrefix ? `${pathPrefix}/${key}` : key;
+                        if (val instanceof File) {
+                            if (!currentPath.startsWith('__MACOSX/') && IMAGE_EXT_REGEX.test(val.name)) {
+                                flatFiles.push({ name: currentPath, fileObj: val });
+                            }
+                        } else if (val && typeof val === 'object') {
+                            traverse(val, currentPath);
+                        }
+                    }
+                }
+
+                traverse(obj);
+
+                if (flatFiles.length === 0) {
+                    throw new Error('Tidak ditemukan file gambar di dalam arsip CBR ini.');
+                }
+
+                flatFiles.sort(naturalSort);
+
+                const extracted = flatFiles.map((item, idx) => {
+                    const pct = 40 + Math.round(((idx + 1) / flatFiles.length) * 60);
+                    setLoading(true, 'Menyiapkan Halaman...', `Halaman ${idx + 1} dari ${flatFiles.length}`, pct);
+                    return {
+                        name: item.name,
+                        url: URL.createObjectURL(item.fileObj)
+                    };
+                });
+
+                return extracted;
+            }
+
+            async function extractPDF(file) {
+                if (!window.pdfjsLib) throw new Error('Pembaca PDF gagal dimuat. Periksa koneksi internet.');
+                setLoading(true, 'Membuka PDF...', file.name || 'Buku', 5);
+                pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+                const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
+                const pages = [];
+                for (let n = 1; n <= pdf.numPages; n++) {
+                    const page = await pdf.getPage(n);
+                    const base = page.getViewport({ scale: 1 });
+                    const viewport = page.getViewport({ scale: Math.min(1800 / base.width, 2800 / base.height) });
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.round(viewport.width);
+                    canvas.height = Math.round(viewport.height);
+                    await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+                    const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.86));
+                    pages.push({ name: `page-${n}.jpg`, url: URL.createObjectURL(blob) });
+                    canvas.width = canvas.height = 0;
+                    page.cleanup();
+                    setLoading(true, 'Menyiapkan Halaman PDF...', `Halaman ${n} dari ${pdf.numPages}`, Math.round(n / pdf.numPages * 100));
+                }
+                await pdf.destroy();
+                return pages;
+            }
+
+            async function extractPages(file) {
+                const type = await detectArchiveType(file);
+                if (type === 'zip') return { type, pages: await extractCBZ(file) };
+                if (type === 'pdf') return { type, pages: await extractPDF(file) };
+                if (type === 'rar' || type === '7z' || type === 'tar') return { type, pages: await extractCBR(file) };
+                throw new Error('Format tidak didukung. Pilih CBZ, CBR, CB7, CBT, PDF, atau gambar.');
+            }
+
+            async function handleFileLoad(file, openImmediately = true) {
+                if (!file) return;
+                if (openImmediately) cleanupPages();
+
+                try {
+                    const { type, pages } = await extractPages(file);
+
+                    const cleanTitle = file.name.replace(/\.(cbz|cbr|cb7|cbt|zip|rar|7z|tar|pdf)$/i, '');
+                    const coverThumb = pages[0] ? await createCoverThumbnailDataUrl(pages[0].url) : null;
+                    const bookId = `book_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+                    await saveComicToLibrary({
+                        id: bookId,
+                        title: cleanTitle,
+                        format: { zip: 'CBZ', rar: 'CBR', '7z': 'CB7', tar: 'CBT', pdf: 'PDF' }[type],
+                        pageCount: pages.length,
+                        lastPage: 0,
+                        coverThumb,
+                        fileBlob: file,
+                        updatedAt: Date.now()
+                    });
+
+                    await refreshLibraryUI();
+
+                    if (openImmediately) {
+                        state.activeBookId = bookId;
+                        state.title = cleanTitle;
+                        state.pages = pages;
+                        state.currentIndex = 0;
+                        state.zoom = 1.0;
+                        // On portrait mobile, default to single page + fit width for crisp legibility
+                        if (isMobileViewport() && window.innerHeight > window.innerWidth) {
+                            state.viewMode = 'single';
+                            state.fitMode = 'width';
+                        }
+                        openReader();
+                    } else {
+                        pages.forEach(p => URL.revokeObjectURL(p.url));
+                    }
+                } catch (err) {
+                    showToast(err.message, 'error');
+                } finally {
+                    setLoading(false);
+                }
+            }
+
+            async function handleMultipleFiles(fileList) {
+                const files = Array.from(fileList || []);
+                if (files.length === 0) return;
+                if (window.JSZip && files.every(f => IMAGE_EXT_REGEX.test(f.name))) {
+                    const zip = new JSZip();
+                    files.forEach(f => zip.file(f.name, f));
+                    const blob = await zip.generateAsync({ type: 'blob' });
+                    const title = files[0].name.replace(IMAGE_EXT_REGEX, '');
+                    await handleFileLoad(new File([blob], `${title}.cbz`), true);
+                    return;
+                }
+                if (files.length === 1) {
+                    await handleFileLoad(files[0], true);
+                    return;
+                }
+                for (let i = 0; i < files.length; i++) {
+                    await handleFileLoad(files[i], false);
+                }
+                showToast(`${files.length} komik berhasil ditambahkan ke Library!`, 'info');
+            }
+
+            // ==================== SAMPLE COMIC GENERATOR (6 PAGES) ====================
+            async function generateSampleComic(existingId = null, resumePage = 0, customTitle = null) {
+                cleanupPages();
+                setLoading(true, 'Membuat Komik Sampel...', 'Menggambar 6 halaman ilustrasi di HTML5 Canvas', 25);
+
+                const scenes = [
+                    {
+                        bg: '#1e1b4b', accent: '#f59e0b', title: 'SAMPUL: NEBULA DRIFTER',
+                        caption: 'EDISI #01 — BACAANSANN ORIGINAL',
+                        bubble: 'Geser sudut halaman dengan jari atau kursor untuk membuka buku!',
+                        planetColor: '#ec4899'
+                    },
+                    {
+                        bg: '#0f172a', accent: '#38bdf8', title: 'HALAMAN 02: SEKTOR ORION',
+                        caption: 'KAPAL PENJELAJAH TIBA DI STASIUN PERBATASAN.',
+                        bubble: 'Sensor mendeteksi sinyal kuno dari balik sabuk asteroid...',
+                        planetColor: '#22c55e'
+                    },
+                    {
+                        bg: '#172554', accent: '#a855f7', title: 'HALAMAN 03: GERBANG KRISTAL',
+                        caption: 'CAHAYA UNGU MENYELIMUTI ANJUNGAN KEMUDI.',
+                        bubble: 'Kapten, inti reaktor mulai beresonansi dengan gerbang itu!',
+                        planetColor: '#f97316'
+                    },
+                    {
+                        bg: '#18181b', accent: '#10b981', title: 'HALAMAN 04: ARSIP TERLUPAKAN',
+                        caption: 'DI DALAM MENARA OBSERVASI BINTANG.',
+                        bubble: 'Setiap lembar catatan ini menyimpan peta menuju dunia baru.',
+                        planetColor: '#eab308'
+                    },
+                    {
+                        bg: '#27272a', accent: '#fb7185', title: 'HALAMAN 05: LOMPATAN WARP',
+                        caption: 'KOORDINAT TERKUNCI. MESIN SIAP MELUNCUR.',
+                        bubble: 'Pegang erat—kita melintasi cakrawala sekarang!',
+                        planetColor: '#06b6d4'
+                    },
+                    {
+                        bg: '#1c1917', accent: '#D96B27', title: 'HALAMAN 06: BERSAMBUNG...',
+                        caption: 'TERIMA KASIH SUDAH MEMBACA DI BACAANSANN',
+                        bubble: 'Ketuk tombol Library di kiri atas untuk kembali ke rak jurnal!',
+                        planetColor: '#a855f7'
+                    }
+                ];
+
+                const generatedPages = [];
+
+                for (let i = 0; i < scenes.length; i++) {
+                    const s = scenes[i];
+                    const canvas = document.createElement('canvas');
+                    canvas.width = 900;
+                    canvas.height = 1350;
+                    const ctx = canvas.getContext('2d');
+
+                    ctx.fillStyle = '#FDFBF7';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                    ctx.fillStyle = s.bg;
+                    ctx.fillRect(34, 34, canvas.width - 68, canvas.height - 68);
+
+                    for (let st = 0; st < 85; st++) {
+                        ctx.fillStyle = st % 3 === 0 ? '#ffffff' : 'rgba(255,255,255,0.5)';
+                        const sx = 50 + ((st * 173 + i * 97) % (canvas.width - 100));
+                        const sy = 50 + ((st * 293 + i * 61) % (canvas.height - 100));
+                        ctx.beginPath();
+                        ctx.arc(sx, sy, (st % 3) + 1.2, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+
+                    ctx.fillStyle = s.planetColor;
+                    ctx.beginPath();
+                    ctx.arc(620 - i * 45, 430 + i * 25, 165, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+                    ctx.lineWidth = 14;
+                    ctx.beginPath();
+                    ctx.ellipse(620 - i * 45, 430 + i * 25, 250, 56, -0.25, 0, Math.PI * 2);
+                    ctx.stroke();
+
+                    ctx.fillStyle = s.accent;
+                    ctx.fillRect(60, 62, canvas.width - 120, 74);
+                    ctx.strokeStyle = '#09090b';
+                    ctx.lineWidth = 6;
+                    ctx.strokeRect(60, 62, canvas.width - 120, 74);
+
+                    ctx.fillStyle = '#09090b';
+                    ctx.font = 'bold 34px Inter, sans-serif';
+                    ctx.fillText(s.title, 84, 110);
+
+                    ctx.fillStyle = 'rgba(9, 9, 11, 0.88)';
+                    ctx.fillRect(60, 162, canvas.width - 120, 60);
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(60, 162, canvas.width - 120, 60);
+
+                    ctx.fillStyle = '#f4f4f5';
+                    ctx.font = 'bold 24px Inter, sans-serif';
+                    ctx.fillText(s.caption, 84, 200);
+
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.roundRect(76, 860, canvas.width - 152, 230, 34);
+                    ctx.fill();
+                    ctx.strokeStyle = '#09090b';
+                    ctx.lineWidth = 7;
+                    ctx.stroke();
+
+                    ctx.beginPath();
+                    ctx.moveTo(270, 860);
+                    ctx.lineTo(330, 770);
+                    ctx.lineTo(380, 860);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#09090b';
+                    ctx.font = 'bold 32px Inter, sans-serif';
+                    wrapCanvasText(ctx, s.bubble, 114, 935, canvas.width - 228, 44);
+
+                    ctx.fillStyle = '#09090b';
+                    ctx.fillRect(canvas.width - 230, canvas.height - 135, 165, 64);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = 'bold 26px monospace';
+                    ctx.fillText(`HAL ${i + 1}/6`, canvas.width - 208, canvas.height - 94);
+
+                    const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.92));
+                    generatedPages.push({
+                        name: `halaman_${String(i + 1).padStart(2, '0')}.jpg`,
+                        url: URL.createObjectURL(blob)
+                    });
+                }
+
+                const sampleTitle = customTitle || 'Chronicles of the Nebula Drifter #01 (Sampel)';
+                const bookId = existingId || 'sample_nebula_drifter_01';
+                const coverThumb = generatedPages[0] ? await createCoverThumbnailDataUrl(generatedPages[0].url) : null;
+
+                await saveComicToLibrary({
+                    id: bookId,
+                    title: sampleTitle,
+                    format: 'CBZ',
+                    pageCount: generatedPages.length,
+                    lastPage: resumePage,
+                    coverThumb,
+                    isSample: true,
+                    updatedAt: Date.now()
+                });
+
+                await refreshLibraryUI();
+
+                state.activeBookId = bookId;
+                state.title = sampleTitle;
+                state.pages = generatedPages;
+                state.currentIndex = Math.min(generatedPages.length - 1, Math.max(0, resumePage));
+                state.zoom = 1.0;
+
+                if (isMobileViewport() && window.innerHeight > window.innerWidth) {
+                    state.viewMode = 'single';
+                    state.fitMode = 'width';
+                }
+
+                setLoading(false);
+                openReader();
+                showToast('Tersimpan di Library! Geser tepi halaman untuk efek 3D Page Peel.', 'info');
+            }
+
+            function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight) {
+                const words = text.split(' ');
+                let line = '';
+                for (let n = 0; n < words.length; n++) {
+                    const testLine = line + words[n] + ' ';
+                    const metrics = ctx.measureText(testLine);
+                    if (metrics.width > maxWidth && n > 0) {
+                        ctx.fillText(line, x, y);
+                        line = words[n] + ' ';
+                        y += lineHeight;
+                    } else {
+                        line = testLine;
+                    }
+                }
+                ctx.fillText(line, x, y);
+            }
+
+            // ==================== READER RENDERING & NAVIGATION ====================
+            function openReader() {
+                els.landingScreen.classList.add('hidden');
+                els.readerScreen.classList.remove('hidden');
+                els.comicTitle.textContent = state.title;
+                els.sidebarCount.textContent = `${state.pages.length} hal`;
+                els.pageSlider.max = Math.max(0, state.pages.length - 1);
+
+                buildThumbnails();
+                buildWebtoonView();
+                updateUIState();
+                renderCurrentView();
+                els.viewerContainer.focus();
+            }
+
+            async function closeReader() {
+                stopPeelAnimation();
+                closeSettingsPopover();
+                await updateReadingProgressInDB();
+                cleanupPages();
+                state.activeBookId = null;
+                els.readerScreen.classList.add('hidden');
+                els.landingScreen.classList.remove('hidden');
+                els.fileInput.value = '';
+                await refreshLibraryUI();
+            }
+
+            function buildThumbnails() {
+                els.thumbnailList.innerHTML = '';
+                state.pages.forEach((page, idx) => {
+                    const btn = document.createElement('button');
+                    btn.className = 'thumb-item group relative rounded-xl overflow-hidden border-2 border-transparent bg-zinc-950 aspect-[2/3] flex flex-col items-center justify-center focus:outline-none transition-all';
+                    btn.dataset.index = idx;
+                    btn.innerHTML = `
+                        <img src="${page.url}" loading="lazy" alt="Halaman ${idx + 1}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200">
+                        <span class="absolute bottom-1 right-1 bg-black/75 backdrop-blur-sm text-[10px] font-mono px-1.5 py-0.5 rounded text-zinc-200">
+                            ${idx + 1}
+                        </span>
+                    `;
+                    btn.onclick = () => {
+                        goToPage(idx);
+                        if (isMobileViewport() && state.sidebarOpen) {
+                            toggleSidebar(false);
+                        }
+                    };
+                    els.thumbnailList.appendChild(btn);
+                });
+            }
+
+            function buildWebtoonView() {
+                els.webtoonStage.innerHTML = '';
+                state.pages.forEach((page, idx) => {
+                    const img = document.createElement('img');
+                    img.src = page.url;
+                    img.loading = 'lazy';
+                    img.alt = `Halaman ${idx + 1}`;
+                    img.dataset.index = idx;
+                    img.className = 'webtoon-page w-full h-auto block shadow-2xl';
+                    els.webtoonStage.appendChild(img);
+                });
+            }
+
+            function getSpreadIndices(index) {
+                const total = state.pages.length;
+                if (total === 0) return [];
+                if (state.viewMode !== 'double') return [index];
+
+                if (state.coverOffset) {
+                    if (index === 0) return [0];
+                    const pairStart = index % 2 === 1 ? index : index - 1;
+                    return pairStart + 1 < total ? [pairStart, pairStart + 1] : [pairStart];
+                } else {
+                    const pairStart = index % 2 === 0 ? index : index - 1;
+                    return pairStart + 1 < total ? [pairStart, pairStart + 1] : [pairStart];
+                }
+            }
+
+            function getFitClasses() {
+                if (state.fitMode === 'height') {
+                    return state.viewMode === 'double'
+                        ? 'max-h-[90dvh] sm:max-h-[92dvh] max-w-[49%] w-auto h-auto object-contain'
+                        : 'max-h-[90dvh] sm:max-h-[92dvh] max-w-full w-auto h-auto object-contain';
+                }
+                if (state.fitMode === 'width') {
+                    return state.viewMode === 'double'
+                        ? 'w-[49%] h-auto object-contain'
+                        : 'w-full max-w-4xl h-auto object-contain';
+                }
+                return 'w-auto h-auto max-w-none';
+            }
+
+            function renderCurrentView() {
+                const total = state.pages.length;
+                if (total === 0) return;
+
+                if (state.viewMode === 'webtoon') {
+                    els.pageStage.classList.add('hidden');
+                    els.navZones.classList.add('hidden');
+                    els.webtoonStage.classList.remove('hidden');
+
+                    els.viewerContainer.classList.remove('items-center', 'justify-center', 'reader-touch-locked');
+                    els.viewerContainer.classList.add('items-start', 'reader-touch-webtoon');
+
+                    applyZoom();
+                    els.webtoonStage.style.transformOrigin = 'top center';
+
+                    const targetImg = els.webtoonStage.querySelector(`img[data-index="${state.currentIndex}"]`);
+                    if (targetImg) {
+                        targetImg.scrollIntoView({ behavior: 'auto', block: 'start' });
+                    }
+                } else {
+                    els.webtoonStage.classList.add('hidden');
+                    els.pageStage.classList.remove('hidden');
+                    els.navZones.classList.remove('hidden');
+
+                    els.viewerContainer.classList.remove('items-start', 'reader-touch-webtoon');
+                    els.viewerContainer.classList.add('items-center', 'justify-center', 'reader-touch-locked');
+
+                    const indices = getSpreadIndices(state.currentIndex);
+                    const orderedIndices = state.direction === 'rtl' ? [...indices].reverse() : indices;
+
+                    els.pageStage.innerHTML = '';
+                    els.pageStage.className = `min-h-full min-w-full flex items-center justify-center p-1 sm:p-4 transition-transform duration-150 origin-center ${
+                        orderedIndices.length > 1 ? 'gap-0.5 sm:gap-1' : ''
+                    }`;
+
+                    orderedIndices.forEach((pageIdx, posIdx) => {
+                        const img = document.createElement('img');
+                        img.src = state.pages[pageIdx].url;
+                        img.alt = `Halaman ${pageIdx + 1}`;
+                        let spineShadow = '';
+                        if (orderedIndices.length > 1) {
+                            spineShadow = posIdx === 0
+                                ? 'shadow-[-8px_0_24px_rgba(0,0,0,0.65)] border-r border-black/60'
+                                : 'shadow-[8px_0_24px_rgba(0,0,0,0.65)] border-l border-black/60';
+                        } else {
+                            spineShadow = 'shadow-2xl';
+                        }
+                        img.className = `${getFitClasses()} ${spineShadow} rounded-sm bg-zinc-900`;
+                        els.pageStage.appendChild(img);
+                    });
+
+                    applyZoom();
+                    els.viewerContainer.scrollTo({ top: 0, left: 0 });
+                }
+
+                updatePaginationUI();
+            }
+
+            function updatePaginationUI() {
+                const total = state.pages.length;
+                const indices = getSpreadIndices(state.currentIndex);
+                if (state.viewMode === 'double' && indices.length === 2) {
+                    els.pageIndicator.textContent = `${indices[0] + 1}–${indices[1] + 1} / ${total}`;
+                } else {
+                    els.pageIndicator.textContent = `${state.currentIndex + 1} / ${total}`;
+                }
+
+                els.pageSlider.value = state.currentIndex;
+                els.prevPageBtn.disabled = state.currentIndex <= 0;
+                els.nextPageBtn.disabled = state.currentIndex >= total - 1;
+
+                updateReadingProgressInDB();
+
+                document.querySelectorAll('.thumb-item').forEach(btn => {
+                    const idx = Number(btn.dataset.index);
+                    const isActive = indices.includes(idx);
+                    btn.classList.toggle('bg-indigo-600/20', isActive);
+                    btn.classList.toggle('border-indigo-500', isActive);
+                    if (isActive && state.sidebarOpen) {
+                        btn.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                    }
+                });
+            }
+
+            function getNextIndex(fromIdx = state.currentIndex) {
+                const total = state.pages.length;
+                if (total === 0) return fromIdx;
+                if (state.viewMode === 'double') {
+                    const currentSpread = getSpreadIndices(fromIdx);
+                    const lastVisible = Math.max(...currentSpread);
+                    return Math.min(total - 1, lastVisible + 1);
+                }
+                return Math.min(total - 1, fromIdx + 1);
+            }
+
+            function getPrevIndex(fromIdx = state.currentIndex) {
+                const total = state.pages.length;
+                if (total === 0) return fromIdx;
+                if (state.viewMode === 'double') {
+                    const currentSpread = getSpreadIndices(fromIdx);
+                    const firstVisible = Math.min(...currentSpread);
+                    const prevTarget = Math.max(0, firstVisible - 1);
+                    const prevSpread = getSpreadIndices(prevTarget);
+                    return Math.min(...prevSpread);
+                }
+                return Math.max(0, fromIdx - 1);
+            }
+
+            function goToPage(index, withPeel = false, peelSide = null) {
+                const total = state.pages.length;
+                if (total === 0) return;
+                const clamped = Math.max(0, Math.min(total - 1, index));
+                if (clamped === state.currentIndex && state.viewMode !== 'webtoon') return;
+
+                if (withPeel && state.peelEnabled && state.viewMode !== 'webtoon') {
+                    const isForward = clamped > state.currentIndex;
+                    const side = peelSide || (
+                        state.direction === 'ltr'
+                            ? (isForward ? 'right' : 'left')
+                            : (isForward ? 'left' : 'right')
+                    );
+                    triggerAutomatedPeel(clamped, side);
+                    return;
+                }
+
+                state.currentIndex = clamped;
+                renderCurrentView();
+            }
+
+            function nextPage(withPeel = true) {
+                const nextIdx = getNextIndex(state.currentIndex);
+                if (nextIdx !== state.currentIndex) {
+                    const side = state.direction === 'ltr' ? 'right' : 'left';
+                    goToPage(nextIdx, withPeel, side);
+                }
+            }
+
+            function prevPage(withPeel = true) {
+                const prevIdx = getPrevIndex(state.currentIndex);
+                if (prevIdx !== state.currentIndex) {
+                    const side = state.direction === 'ltr' ? 'left' : 'right';
+                    goToPage(prevIdx, withPeel, side);
+                }
+            }
+
+            // ==================== SINGLE-LEAF 3D BOOK PAGE PEEL ENGINE ====================
+            // Enhanced 60fps tactile physics: 2D corner tracking, spring/quintic easing,
+            // realistic book spine crease, paper curl highlight, and flick-to-turn momentum.
+            const peel = {
+                active: false,
+                dragging: false,
+                animating: false,
+                rafId: null,
+                hoverRafId: null,
+                side: 'right',
+                targetIndex: 0,
+                progress: 0,
+                targetProgress: 0,
+                pointerYRatio: 0.72,
+                targetYRatio: 0.72,
+                hoverSide: null,
+                bookRect: null,
+                spineX: 0,
+                currentLeafImg: null,
+                currentStationaryImg: null,
+                underneathLeafImg: null,
+                backOfLeafImg: null,
+                stationaryIsLeft: true,
+                activeLeafIsRight: true,
+                velocityX: 0
+            };
+
+            function easeOutQuint(t) {
+                return 1 - Math.pow(1 - t, 5);
+            }
+
+            function easeInOutCubic(t) {
+                return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+            }
+
+            function resizePeelCanvas() {
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                const w = window.innerWidth;
+                const h = window.innerHeight;
+                if (els.peelCanvas.width !== Math.round(w * dpr) || els.peelCanvas.height !== Math.round(h * dpr)) {
+                    els.peelCanvas.width = Math.round(w * dpr);
+                    els.peelCanvas.height = Math.round(h * dpr);
+                }
+                const ctx = els.peelCanvas.getContext('2d');
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+
+            function stopPeelAnimation() {
+                if (peel.rafId) {
+                    cancelAnimationFrame(peel.rafId);
+                    peel.rafId = null;
+                }
+                if (peel.hoverRafId) {
+                    cancelAnimationFrame(peel.hoverRafId);
+                    peel.hoverRafId = null;
+                }
+                peel.active = false;
+                peel.dragging = false;
+                peel.animating = false;
+                peel.progress = 0;
+                peel.targetProgress = 0;
+                els.peelCanvas.classList.add('hidden');
+                els.pageStage.style.visibility = 'visible';
+            }
+
+            function measureBookStageRect() {
+                const imgs = Array.from(els.pageStage.querySelectorAll('img'));
+                if (imgs.length === 0) {
+                    const w = Math.min(window.innerWidth * 0.88, 640);
+                    const h = window.innerHeight * 0.82;
+                    return {
+                        left: (window.innerWidth - w) / 2,
+                        top: (window.innerHeight - h) / 2,
+                        width: w,
+                        height: h,
+                        isSpread: false
+                    };
+                }
+                let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+                imgs.forEach(img => {
+                    const r = img.getBoundingClientRect();
+                    minX = Math.min(minX, r.left);
+                    minY = Math.min(minY, r.top);
+                    maxX = Math.max(maxX, r.right);
+                    maxY = Math.max(maxY, r.bottom);
+                });
+                return {
+                    left: minX,
+                    top: minY,
+                    width: Math.max(60, maxX - minX),
+                    height: Math.max(80, maxY - minY),
+                    isSpread: imgs.length === 2
+                };
+            }
+
+            async function prepareSingleLeafTextures(side, targetIdx) {
+                const rect = measureBookStageRect();
+                peel.bookRect = rect;
+                peel.side = side;
+                peel.targetIndex = targetIdx;
+
+                const curIndices = getSpreadIndices(state.currentIndex);
+                const tgtIndices = getSpreadIndices(targetIdx);
+
+                const curOrdered = state.direction === 'rtl' ? [...curIndices].reverse() : curIndices;
+                const tgtOrdered = state.direction === 'rtl' ? [...tgtIndices].reverse() : tgtIndices;
+
+                const loadByIdx = async idx => (idx !== undefined && state.pages[idx]) ? await loadImageElement(state.pages[idx].url) : null;
+
+                if (state.viewMode === 'double' && curOrdered.length === 2) {
+                    peel.spineX = rect.left + rect.width * 0.5;
+                    if (side === 'right') {
+                        peel.activeLeafIsRight = true;
+                        peel.stationaryIsLeft = true;
+                        peel.currentStationaryImg = await loadByIdx(curOrdered[0]);
+                        peel.currentLeafImg = await loadByIdx(curOrdered[1]);
+                        peel.backOfLeafImg = await loadByIdx(tgtOrdered[0]);
+                        peel.underneathLeafImg = tgtOrdered.length === 2 ? await loadByIdx(tgtOrdered[1]) : null;
+                    } else {
+                        peel.activeLeafIsRight = false;
+                        peel.stationaryIsLeft = false;
+                        peel.currentLeafImg = await loadByIdx(curOrdered[0]);
+                        peel.currentStationaryImg = await loadByIdx(curOrdered[1]);
+                        if (tgtOrdered.length === 2) {
+                            peel.underneathLeafImg = await loadByIdx(tgtOrdered[0]);
+                            peel.backOfLeafImg = await loadByIdx(tgtOrdered[1]);
+                        } else {
+                            peel.underneathLeafImg = null;
+                            peel.backOfLeafImg = await loadByIdx(tgtOrdered[0]);
+                        }
+                    }
+                } else {
+                    peel.spineX = side === 'right' ? rect.left : rect.left + rect.width;
+                    peel.activeLeafIsRight = (side === 'right');
+                    peel.stationaryIsLeft = false;
+                    peel.currentStationaryImg = null;
+                    peel.currentLeafImg = await loadByIdx(curOrdered[0]);
+                    peel.underneathLeafImg = await loadByIdx(tgtOrdered[0]);
+                    peel.backOfLeafImg = peel.underneathLeafImg;
+                }
+            }
+
+            function drawImageContainInBox(ctx, img, boxX, boxY, boxW, boxH) {
+                if (!img || !img.naturalWidth || !img.naturalHeight) return;
+                const scale = Math.min(boxW / img.naturalWidth, boxH / img.naturalHeight);
+                const dw = img.naturalWidth * scale;
+                const dh = img.naturalHeight * scale;
+                const dx = boxX + (boxW - dw) * 0.5;
+                const dy = boxY + (boxH - dh) * 0.5;
+                ctx.drawImage(img, dx, dy, dw, dh);
+            }
+
+            function renderSingleLeafPeelFrame() {
+                resizePeelCanvas();
+                const ctx = els.peelCanvas.getContext('2d');
+                const vw = window.innerWidth;
+                const vh = window.innerHeight;
+                ctx.clearRect(0, 0, vw, vh);
+
+                const rect = peel.bookRect;
+                if (!rect) return;
+
+                const p = Math.max(0.001, Math.min(0.999, peel.progress));
+                const sinP = Math.sin(p * Math.PI);
+                const isSpread = (state.viewMode === 'double' && rect.isSpread);
+                const leafW = isSpread ? rect.width * 0.5 : rect.width;
+                const leafH = rect.height;
+                const spineX = isSpread ? (rect.left + leafW) : (peel.side === 'right' ? rect.left : rect.left + rect.width);
+
+                const activeBox = peel.activeLeafIsRight
+                    ? { x: spineX, y: rect.top, w: leafW, h: leafH }
+                    : { x: spineX - leafW, y: rect.top, w: leafW, h: leafH };
+
+                const stationaryBox = peel.stationaryIsLeft
+                    ? { x: spineX - leafW, y: rect.top, w: leafW, h: leafH }
+                    : { x: spineX, y: rect.top, w: leafW, h: leafH };
+
+                // 1. Stationary opposite leaf (in 2-page spread mode)
+                if (isSpread && peel.currentStationaryImg) {
+                    ctx.save();
+                    ctx.fillStyle = '#121215';
+                    ctx.fillRect(stationaryBox.x, stationaryBox.y, stationaryBox.w, stationaryBox.h);
+                    drawImageContainInBox(ctx, peel.currentStationaryImg, stationaryBox.x, stationaryBox.y, stationaryBox.w, stationaryBox.h);
+                    ctx.restore();
+                }
+
+                // 2. Underneath next/prev leaf revealed as top sheet peels away
+                ctx.save();
+                ctx.fillStyle = '#121215';
+                ctx.fillRect(activeBox.x, activeBox.y, activeBox.w, activeBox.h);
+                if (peel.underneathLeafImg) {
+                    drawImageContainInBox(ctx, peel.underneathLeafImg, activeBox.x, activeBox.y, activeBox.w, activeBox.h);
+                }
+                // Ambient occlusion shadow cast by the lifted page onto the newly revealed page
+                const revealDarkness = Math.max(0, Math.pow(1 - p, 1.35) * 0.48);
+                ctx.fillStyle = `rgba(0, 0, 0, ${revealDarkness})`;
+                ctx.fillRect(activeBox.x, activeBox.y, activeBox.w, activeBox.h);
+                ctx.restore();
+
+                // 3. Natural 2D diagonal crease geometry based on pointer Y (top corner, mid edge, or bottom corner)
+                // yBias: -1 = grabbing top corner, 0 = grabbing middle edge, +1 = grabbing bottom corner
+                const yBias = (peel.pointerYRatio - 0.5) * 2;
+                const foldDist = p * leafW;
+                // Diagonal tilt tapers smoothly to 0 as p -> 1 so the page lands flush at the spine
+                const cornerTilt = yBias * (1 - Math.pow(p, 1.6)) * Math.min(leafW * 0.62, foldDist * 0.85 + 28);
+                const arch = sinP * (leafW * 0.085);
+
+                let creaseTopX, creaseBotX, midCtrlX;
+                if (peel.side === 'right') {
+                    const baseCreaseX = (activeBox.x + activeBox.w) - foldDist;
+                    creaseTopX = baseCreaseX - cornerTilt * 0.55;
+                    creaseBotX = baseCreaseX + cornerTilt * 0.55;
+                    midCtrlX = (creaseTopX + creaseBotX) * 0.5 - arch;
+                } else {
+                    const baseCreaseX = activeBox.x + foldDist;
+                    creaseTopX = baseCreaseX + cornerTilt * 0.55;
+                    creaseBotX = baseCreaseX - cornerTilt * 0.55;
+                    midCtrlX = (creaseTopX + creaseBotX) * 0.5 + arch;
+                }
+
+                const midY = activeBox.y + leafH * 0.5;
+
+                // 4. Front side of the currently turning leaf (clipped to the unpeeled portion)
+                ctx.save();
+                ctx.beginPath();
+                if (peel.side === 'right') {
+                    ctx.moveTo(activeBox.x - 2, activeBox.y - 2);
+                    ctx.lineTo(creaseTopX, activeBox.y - 2);
+                    ctx.quadraticCurveTo(midCtrlX, midY, creaseBotX, activeBox.y + leafH + 2);
+                    ctx.lineTo(activeBox.x - 2, activeBox.y + leafH + 2);
+                } else {
+                    ctx.moveTo(activeBox.x + activeBox.w + 2, activeBox.y - 2);
+                    ctx.lineTo(creaseTopX, activeBox.y - 2);
+                    ctx.quadraticCurveTo(midCtrlX, midY, creaseBotX, activeBox.y + leafH + 2);
+                    ctx.lineTo(activeBox.x + activeBox.w + 2, activeBox.y + leafH + 2);
+                }
+                ctx.closePath();
+                ctx.clip();
+
+                ctx.fillStyle = '#121215';
+                ctx.fillRect(activeBox.x, activeBox.y, activeBox.w, activeBox.h);
+                if (peel.currentLeafImg) {
+                    drawImageContainInBox(ctx, peel.currentLeafImg, activeBox.x, activeBox.y, activeBox.w, activeBox.h);
+                }
+
+                // Soft concave crease shadow along the fold line on the front page
+                const creaseMidX = (creaseTopX + creaseBotX) * 0.5;
+                const shadowW = Math.max(22, leafW * 0.16 * sinP);
+                const gradFront = peel.side === 'right'
+                    ? ctx.createLinearGradient(creaseMidX - shadowW, 0, creaseMidX, 0)
+                    : ctx.createLinearGradient(creaseMidX + shadowW, 0, creaseMidX, 0);
+                gradFront.addColorStop(0, 'rgba(0,0,0,0)');
+                gradFront.addColorStop(0.65, 'rgba(0,0,0,0.12)');
+                gradFront.addColorStop(1, 'rgba(0,0,0,0.38)');
+                ctx.fillStyle = gradFront;
+                ctx.fillRect(activeBox.x, activeBox.y, activeBox.w, activeBox.h);
+                ctx.restore();
+
+                // 5. Curled Back-Face Flap (the lifted paper sheet arching over the book)
+                const liftWidth = foldDist * 0.94;
+                if (liftWidth > 1.5) {
+                    const liftTopX = peel.side === 'right' ? creaseTopX - liftWidth : creaseTopX + liftWidth;
+                    const liftBotX = peel.side === 'right' ? creaseBotX - liftWidth : creaseBotX + liftWidth;
+                    const liftMidCtrlX = peel.side === 'right' ? midCtrlX - liftWidth * 1.05 : midCtrlX + liftWidth * 1.05;
+                    const verticalLift = sinP * 18;
+                    const topLiftY = activeBox.y - verticalLift * (yBias < 0 ? 1.15 : 0.65);
+                    const botLiftY = activeBox.y + leafH + verticalLift * (yBias > 0 ? 1.15 : 0.55);
+
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.moveTo(creaseTopX, activeBox.y);
+                    ctx.quadraticCurveTo(midCtrlX, midY, creaseBotX, activeBox.y + leafH);
+                    ctx.lineTo(liftBotX, botLiftY);
+                    ctx.quadraticCurveTo(liftMidCtrlX, midY - verticalLift * 0.25, liftTopX, topLiftY);
+                    ctx.closePath();
+
+                    // Realistic soft drop shadow cast onto the book surface below
+                    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+                    ctx.shadowBlur = 28 * sinP + 6;
+                    ctx.shadowOffsetX = peel.side === 'right' ? -14 * sinP - 3 : 14 * sinP + 3;
+                    ctx.shadowOffsetY = 8 * sinP + 2;
+
+                    ctx.fillStyle = '#F3EFE6';
+                    ctx.fill();
+                    ctx.shadowColor = 'transparent';
+                    ctx.clip();
+
+                    const flapSpanH = botLiftY - topLiftY;
+                    const destBox = peel.side === 'right'
+                        ? { x: creaseMidX - foldDist, y: topLiftY, w: foldDist, h: flapSpanH }
+                        : { x: creaseMidX, y: topLiftY, w: foldDist, h: flapSpanH };
+
+                    if (peel.backOfLeafImg) {
+                        // Sisi balik kertas: halaman di baliknya, ukuran penuh, opacity 65%
+                        const backX = peel.side === 'right' ? destBox.x : destBox.x + destBox.w - leafW;
+                        ctx.save();
+                        ctx.globalAlpha = 0.65;
+                        drawImageContainInBox(ctx, peel.backOfLeafImg, backX, destBox.y, leafW, destBox.h);
+                        ctx.restore();
+                    }
+
+                    // Cylindrical paper curvature shading & specular highlight
+                    const cylGrad = ctx.createLinearGradient(creaseMidX, 0, liftMidCtrlX, 0);
+                    cylGrad.addColorStop(0, 'rgba(0, 0, 0, 0.34)');
+                    cylGrad.addColorStop(0.18, 'rgba(255, 255, 255, 0.22)');
+                    cylGrad.addColorStop(0.45, 'rgba(255, 255, 255, 0.12)');
+                    cylGrad.addColorStop(0.82, 'rgba(0, 0, 0, 0.08)');
+                    cylGrad.addColorStop(1, 'rgba(0, 0, 0, 0.24)');
+                    ctx.fillStyle = cylGrad;
+                    ctx.fillRect(
+                        Math.min(creaseMidX, liftMidCtrlX) - 40,
+                        topLiftY - 20,
+                        Math.abs(liftMidCtrlX - creaseMidX) + 80,
+                        flapSpanH + 40
+                    );
+
+                    // Crisp paper edge highlight
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // 6. Central Book Spine Crease (for authentic bound-book depth)
+                if (isSpread) {
+                    ctx.save();
+                    const spGrad = ctx.createLinearGradient(spineX - 18, 0, spineX + 18, 0);
+                    spGrad.addColorStop(0, 'rgba(0,0,0,0)');
+                    spGrad.addColorStop(0.42, 'rgba(0,0,0,0.32)');
+                    spGrad.addColorStop(0.5, 'rgba(0,0,0,0.62)');
+                    spGrad.addColorStop(0.58, 'rgba(0,0,0,0.32)');
+                    spGrad.addColorStop(1, 'rgba(0,0,0,0)');
+                    ctx.fillStyle = spGrad;
+                    ctx.fillRect(spineX - 18, rect.top, 36, leafH);
+                    ctx.restore();
+                }
+            }
+
+            async function triggerAutomatedPeel(targetIdx, side) {
+                if (peel.animating) stopPeelAnimation();
+                peel.active = true;
+                peel.animating = true;
+                peel.progress = 0.03;
+                peel.pointerYRatio = 0.72;
+
+                await prepareSingleLeafTextures(side, targetIdx);
+                els.peelCanvas.classList.remove('hidden');
+                els.pageStage.style.visibility = 'hidden';
+
+                const startTime = performance.now();
+                const duration = 460;
+
+                function step(now) {
+                    if (!peel.animating) return;
+                    const t = Math.min(1, (now - startTime) / duration);
+                    peel.progress = easeOutQuint(t);
+                    renderSingleLeafPeelFrame();
+
+                    if (t < 1) {
+                        peel.rafId = requestAnimationFrame(step);
+                    } else {
+                        state.currentIndex = targetIdx;
+                        stopPeelAnimation();
+                        renderCurrentView();
+                    }
+                }
+                peel.rafId = requestAnimationFrame(step);
+            }
+
+            function animatePeelSnap(completeTurn) {
+                peel.dragging = false;
+                peel.animating = true;
+                const startP = peel.progress;
+                const endP = completeTurn ? 1.0 : 0.0;
+                const startTime = performance.now();
+                const dist = Math.abs(endP - startP);
+                const duration = Math.max(180, Math.min(420, dist * 420));
+
+                function step(now) {
+                    if (!peel.animating) return;
+                    const t = Math.min(1, (now - startTime) / duration);
+                    const ease = easeOutQuint(t);
+                    peel.progress = startP + (endP - startP) * ease;
+                    renderSingleLeafPeelFrame();
+
+                    if (t < 1) {
+                        peel.rafId = requestAnimationFrame(step);
+                    } else {
+                        if (completeTurn) {
+                            state.currentIndex = peel.targetIndex;
+                        }
+                        stopPeelAnimation();
+                        renderCurrentView();
+                    }
+                }
+                peel.rafId = requestAnimationFrame(step);
+            }
+
+            // Smooth spring-damped hover corner dog-ear animation
+            function animateHoverDogEar(targetP, targetY) {
+                if (peel.hoverRafId) cancelAnimationFrame(peel.hoverRafId);
+                function tick() {
+                    if (peel.dragging || peel.animating) return;
+                    const diffP = targetP - peel.progress;
+                    const diffY = targetY - peel.pointerYRatio;
+                    if (Math.abs(diffP) < 0.002 && Math.abs(diffY) < 0.005) {
+                        peel.progress = targetP;
+                        peel.pointerYRatio = targetY;
+                        if (targetP <= 0.003 && !peel.hoverSide) {
+                            els.peelCanvas.classList.add('hidden');
+                        } else {
+                            renderSingleLeafPeelFrame();
+                        }
+                        peel.hoverRafId = null;
+                        return;
+                    }
+                    peel.progress += diffP * 0.24;
+                    peel.pointerYRatio += diffY * 0.24;
+                    renderSingleLeafPeelFrame();
+                    peel.hoverRafId = requestAnimationFrame(tick);
+                }
+                peel.hoverRafId = requestAnimationFrame(tick);
+            }
+
+            // Unified Pointer & Touch Handlers for Desktop + Mobile
+            function setupPeelPointerHandlers() {
+                let startX = 0;
+                let startY = 0;
+                let lastX = 0;
+                let lastTime = 0;
+                let activeSide = null;
+                let dragStarted = false;
+                let activePointerId = null;
+
+                function getTargetForSide(side) {
+                    if (state.direction === 'ltr') {
+                        return side === 'right' ? getNextIndex(state.currentIndex) : getPrevIndex(state.currentIndex);
+                    } else {
+                        return side === 'left' ? getNextIndex(state.currentIndex) : getPrevIndex(state.currentIndex);
+                    }
+                }
+
+                function beginEdgeGesture(side, clientX, clientY) {
+                    if (state.viewMode === 'webtoon') return;
+                    if (peel.hoverRafId) {
+                        cancelAnimationFrame(peel.hoverRafId);
+                        peel.hoverRafId = null;
+                    }
+                    startX = clientX;
+                    startY = clientY;
+                    lastX = clientX;
+                    lastTime = performance.now();
+                    peel.velocityX = 0;
+                    activeSide = side;
+                    dragStarted = false;
+                }
+
+                async function moveEdgeGesture(clientX, clientY) {
+                    if (!activeSide || state.viewMode === 'webtoon') return;
+                    const now = performance.now();
+                    const dt = Math.max(1, now - lastTime);
+                    peel.velocityX = (clientX - lastX) / dt; // px per ms
+                    lastX = clientX;
+                    lastTime = now;
+
+                    const dx = clientX - startX;
+                    const dy = clientY - startY;
+
+                    if (!dragStarted) {
+                        if (Math.hypot(dx, dy) < 8) return;
+                        const targetIdx = getTargetForSide(activeSide);
+                        if (targetIdx === state.currentIndex || !state.peelEnabled) {
+                            return;
+                        }
+                        dragStarted = true;
+                        peel.active = true;
+                        peel.dragging = true;
+                        peel.hoverSide = null;
+                        await prepareSingleLeafTextures(activeSide, targetIdx);
+                        if (peel.bookRect) {
+                            peel.pointerYRatio = Math.max(0.08, Math.min(0.92, (clientY - peel.bookRect.top) / peel.bookRect.height));
+                        }
+                        els.peelCanvas.classList.remove('hidden');
+                        els.pageStage.style.visibility = 'hidden';
+                    }
+
+                    if (peel.dragging && peel.bookRect) {
+                        const isSpread = (state.viewMode === 'double' && peel.bookRect.isSpread);
+                        const leafSpan = isSpread ? peel.bookRect.width * 0.5 : peel.bookRect.width;
+                        const pullPx = activeSide === 'right' ? -dx : dx;
+                        const rawProgress = pullPx / Math.max(100, leafSpan * 0.88);
+                        // Gentle spring smoothing so finger/mouse jitters never cause harsh jumps
+                        const clampedTarget = Math.max(0.015, Math.min(0.985, rawProgress));
+                        peel.progress += (clampedTarget - peel.progress) * 0.65;
+
+                        const rawY = (clientY - peel.bookRect.top) / peel.bookRect.height;
+                        const clampedY = Math.max(0.08, Math.min(0.92, rawY));
+                        peel.pointerYRatio += (clampedY - peel.pointerYRatio) * 0.55;
+
+                        renderSingleLeafPeelFrame();
+                    }
+                }
+
+                function endEdgeGesture(clientX, clientY) {
+                    if (!activeSide) return;
+                    const dx = clientX - startX;
+                    const dy = clientY - startY;
+                    const dist = Math.hypot(dx, dy);
+                    const sideUsed = activeSide;
+                    activeSide = null;
+
+                    if (dragStarted && peel.dragging) {
+                        // Flick-to-turn momentum: a quick flick toward the opposite side completes the turn
+                        const directionalVel = sideUsed === 'right' ? -peel.velocityX : peel.velocityX;
+                        const isQuickFlick = directionalVel > 0.42 && peel.progress > 0.08;
+                        const shouldComplete = peel.progress > 0.26 || isQuickFlick;
+                        animatePeelSnap(shouldComplete);
+                        dragStarted = false;
+                        return;
+                    }
+
+                    // Clean tap or fast swipe fallback
+                    if (dist < 14) {
+                        const targetIdx = getTargetForSide(sideUsed);
+                        if (targetIdx !== state.currentIndex) {
+                            goToPage(targetIdx, true, sideUsed);
+                        }
+                    } else if (!state.peelEnabled && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+                        if (dx < 0) {
+                            state.direction === 'ltr' ? nextPage(false) : prevPage(false);
+                        } else {
+                            state.direction === 'ltr' ? prevPage(false) : nextPage(false);
+                        }
+                    }
+                }
+
+                function attachZone(zoneEl, side) {
+                    zoneEl.addEventListener('pointerdown', e => {
+                        if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+                        if (peel.animating) return;
+                        activePointerId = e.pointerId;
+                        try { zoneEl.setPointerCapture(e.pointerId); } catch (_) {}
+                        beginEdgeGesture(side, e.clientX, e.clientY);
+                    });
+
+                    zoneEl.addEventListener('pointermove', e => {
+                        if (activePointerId !== null && e.pointerId === activePointerId) {
+                            moveEdgeGesture(e.clientX, e.clientY);
+                            return;
+                        }
+                        // Track subtle corner dog-ear curl to pointer Y on desktop hover
+                        if (peel.hoverSide === side && !peel.dragging && !peel.animating && peel.bookRect && e.pointerType === 'mouse') {
+                            const yRatio = Math.max(0.12, Math.min(0.88, (e.clientY - peel.bookRect.top) / peel.bookRect.height));
+                            animateHoverDogEar(0.068, yRatio);
+                        }
+                    });
+
+                    zoneEl.addEventListener('pointerup', e => {
+                        if (activePointerId !== null && e.pointerId !== activePointerId) return;
+                        activePointerId = null;
+                        endEdgeGesture(e.clientX, e.clientY);
+                    });
+
+                    zoneEl.addEventListener('pointercancel', () => {
+                        activePointerId = null;
+                        activeSide = null;
+                        if (peel.dragging) animatePeelSnap(false);
+                    });
+
+                    zoneEl.addEventListener('mouseenter', async e => {
+                        if (!state.peelEnabled || state.viewMode === 'webtoon' || peel.dragging || peel.animating) return;
+                        if (e.pointerType && e.pointerType !== 'mouse') return;
+                        const targetIdx = getTargetForSide(side);
+                        if (targetIdx === state.currentIndex) return;
+                        peel.hoverSide = side;
+                        await prepareSingleLeafTextures(side, targetIdx);
+                        if (peel.hoverSide === side && !peel.dragging && !peel.animating && peel.bookRect) {
+                            const yRatio = Math.max(0.12, Math.min(0.88, (e.clientY - peel.bookRect.top) / peel.bookRect.height));
+                            peel.pointerYRatio = yRatio;
+                            els.peelCanvas.classList.remove('hidden');
+                            animateHoverDogEar(0.068, yRatio);
+                        }
+                    });
+
+                    zoneEl.addEventListener('mouseleave', () => {
+                        if (peel.hoverSide === side && !peel.dragging && !peel.animating) {
+                            peel.hoverSide = null;
+                            animateHoverDogEar(0.0, peel.pointerYRatio);
+                        }
+                    });
+                }
+
+                attachZone(els.zoneLeft, 'left');
+                attachZone(els.zoneRight, 'right');
+
+                // Center Zone: Tap to toggle toolbars, or swipe left/right on mobile to turn page!
+                let centerStartX = 0;
+                let centerStartY = 0;
+                let centerPointerId = null;
+
+                els.zoneCenter.addEventListener('pointerdown', e => {
+                    centerPointerId = e.pointerId;
+                    centerStartX = e.clientX;
+                    centerStartY = e.clientY;
+                });
+
+                els.zoneCenter.addEventListener('pointerup', e => {
+                    if (centerPointerId !== null && e.pointerId !== centerPointerId) return;
+                    centerPointerId = null;
+                    const dx = e.clientX - centerStartX;
+                    const dy = e.clientY - centerStartY;
+                    if (Math.hypot(dx, dy) < 14) {
+                        if (!els.readerSettingsPopover.classList.contains('hidden')) {
+                            closeSettingsPopover();
+                        } else {
+                            toggleToolbars();
+                        }
+                    } else if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+                        if (dx < 0) {
+                            state.direction === 'ltr' ? nextPage(true) : prevPage(true);
+                        } else {
+                            state.direction === 'ltr' ? prevPage(true) : nextPage(true);
+                        }
+                    }
+                });
+            }
+
+            // ==================== SETTINGS & UI CONTROLS ====================
+            function closeSettingsPopover() {
+                els.readerSettingsPopover.classList.add('hidden');
+            }
+
+            function toggleSettingsPopover() {
+                els.readerSettingsPopover.classList.toggle('hidden');
+            }
+
+            function updateUIState() {
+                els.modeBtns.forEach(btn => {
+                    const active = btn.dataset.mode === state.viewMode;
+                    btn.classList.toggle('bg-indigo-600', active);
+                    btn.classList.toggle('text-white', active);
+                    btn.classList.toggle('text-zinc-400', !active);
+                });
+
+                if (state.viewMode === 'double') {
+                    els.coverOffsetBtn.classList.remove('hidden');
+                    els.coverOffsetBtn.classList.add('hidden', 'lg:flex');
+                } else {
+                    els.coverOffsetBtn.classList.add('hidden');
+                    els.coverOffsetBtn.classList.remove('lg:flex');
+                }
+                els.coverOffsetBtn.classList.toggle('border-indigo-500', state.coverOffset);
+                els.coverOffsetBtn.classList.toggle('text-indigo-400', state.coverOffset);
+
+                if (els.coverOffsetBtnMobile) {
+                    els.coverOffsetBtnMobile.innerHTML = `<i data-lucide="book" class="w-3.5 h-3.5"></i><span>Sampul: ${state.coverOffset ? 'ON' : 'OFF'}</span>`;
+                    els.coverOffsetBtnMobile.classList.toggle('border-indigo-500', state.coverOffset);
+                    els.coverOffsetBtnMobile.classList.toggle('text-indigo-300', state.coverOffset);
+                    refreshIcons(els.coverOffsetBtnMobile);
+                }
+
+                if (state.direction === 'rtl') {
+                    els.directionLabel.textContent = 'RTL';
+                    els.directionIcon.setAttribute('data-lucide', 'arrow-left');
+                } else {
+                    els.directionLabel.textContent = 'LTR';
+                    els.directionIcon.setAttribute('data-lucide', 'arrow-right');
+                }
+                refreshIcons(els.directionBtn);
+
+                if (els.peelToggleLabel) {
+                    els.peelToggleLabel.textContent = state.peelEnabled ? 'Peel: ON' : 'Peel: OFF';
+                }
+                els.peelToggleBtn.classList.toggle('bg-indigo-600/20', state.peelEnabled);
+                els.peelToggleBtn.classList.toggle('border-indigo-500/40', state.peelEnabled);
+                els.peelToggleBtn.classList.toggle('text-indigo-300', state.peelEnabled);
+                els.peelToggleBtn.classList.toggle('bg-zinc-900', !state.peelEnabled);
+                els.peelToggleBtn.classList.toggle('border-zinc-800', !state.peelEnabled);
+                els.peelToggleBtn.classList.toggle('text-zinc-400', !state.peelEnabled);
+
+                els.fitBtns.forEach(btn => {
+                    const active = btn.dataset.fit === state.fitMode;
+                    btn.classList.toggle('bg-zinc-800', active);
+                    btn.classList.toggle('text-white', active);
+                    btn.classList.toggle('text-zinc-400', !active);
+                });
+
+                const pctText = `${Math.round(state.zoom * 100)}%`;
+                if (els.zoomLevel) els.zoomLevel.textContent = pctText;
+                if (els.zoomLevelMobile) els.zoomLevelMobile.textContent = pctText;
+            }
+
+            function setViewMode(mode) {
+                stopPeelAnimation();
+                state.viewMode = mode;
+                updateUIState();
+                renderCurrentView();
+            }
+
+            function setFitMode(fit) {
+                state.fitMode = fit;
+                state.zoom = 1.0;
+                updateUIState();
+                renderCurrentView();
+            }
+
+            function applyZoom() {
+                // CSS zoom (bukan transform) supaya halaman yang diperbesar bisa digeser
+                // Ukuran dihitung langsung (bukan CSS zoom) supaya gambar benar-benar membesar melewati layar
+                const v = els.viewerContainer, z = state.zoom, scaled = Math.abs(z - 1) > 0.001;
+                els.pageStage.style.zoom = els.webtoonStage.style.zoom = '';
+                els.pageStage.classList.toggle('scaled', scaled);
+                const w = scaled ? `${v.clientWidth * z}px` : '', h = scaled ? `${v.clientHeight * z}px` : '';
+                Object.assign(els.pageStage.style, { width: w, minWidth: w, height: h, minHeight: h, flexShrink: scaled ? '0' : '' });
+                Object.assign(els.webtoonStage.style, { width: scaled ? `${Math.min(768, v.clientWidth) * z}px` : '', maxWidth: scaled ? 'none' : '', flexShrink: scaled ? '0' : '' });
+                els.viewerContainer.classList.toggle('zoomed', state.zoom > 1.01);
+                els.readerScreen.classList.toggle('is-zoomed', state.zoom > 1.01);
+                const label = document.getElementById('zoom-fab-level');
+                const text = `${Math.round(state.zoom * 100)}%`;
+                if (label && label.textContent !== text) {
+                    label.textContent = text;
+                    // Muncul sebentar saat zoom berubah, lalu hilang agar gambar terlihat penuh
+                    const fab = document.getElementById('zoom-fab');
+                    fab.classList.add('show');
+                    clearTimeout(fab.hideTimer);
+                    fab.hideTimer = setTimeout(() => fab.classList.remove('show'), 1500);
+                }
+            }
+
+            function setZoom(value, mx, my) {
+                const v = els.viewerContainer;
+                const old = state.zoom;
+                state.zoom = Math.max(0.25, Math.min(64, value));
+                if (state.zoom === old) return;
+                // Titik di antara dua jari tetap di tempatnya
+                const vr = v.getBoundingClientRect();
+                const x = mx ?? vr.left + vr.width / 2, y = my ?? vr.top + vr.height / 2;
+                const stage = state.viewMode === 'webtoon' ? els.webtoonStage : els.pageStage;
+                const r1 = stage.getBoundingClientRect();
+                const fx = (x - r1.left) / r1.width, fy = (y - r1.top) / r1.height;
+                applyZoom();
+                const r2 = stage.getBoundingClientRect();
+                v.scrollLeft += r2.left + fx * r2.width - x;
+                v.scrollTop += r2.top + fy * r2.height - y;
+                const pct = `${Math.round(state.zoom * 100)}%`;
+                if (els.zoomLevel) els.zoomLevel.textContent = pct;
+                if (els.zoomLevelMobile) els.zoomLevelMobile.textContent = pct;
+            }
+
+            function adjustZoom(delta) {
+                setZoom(state.zoom + delta);
+            }
+
+            function setupZoomControls() {
+                document.getElementById('zoom-fab-in').onclick = () => setZoom(state.zoom * 1.4);
+                document.getElementById('zoom-fab-out').onclick = () => setZoom(state.zoom / 1.4);
+                document.getElementById('zoom-fab-level').onclick = () => setZoom(1);
+                window.addEventListener('resize', applyZoom);
+                const reader = els.readerScreen;
+                const gap = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+                let start = 0, base = 1;
+                reader.addEventListener('touchstart', e => {
+                    if (e.touches.length !== 2) return;
+                    stopPeelAnimation();
+                    start = gap(e.touches);
+                    base = state.zoom;
+                }, { passive: true, capture: true });
+                reader.addEventListener('touchmove', e => {
+                    if (e.touches.length !== 2 || !start) return;
+                    e.preventDefault();
+                    const t = e.touches;
+                    setZoom(base * gap(t) / start, (t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2);
+                }, { passive: false, capture: true });
+                reader.addEventListener('touchend', e => { if (e.touches.length < 2) start = 0; }, { passive: true });
+                // Saat mencubit, batalkan geser/tap agar halaman tidak ikut terbalik
+                const fingers = new Set();
+                let pinching = false;
+                reader.addEventListener('pointerdown', e => {
+                    if (e.pointerType !== 'touch') return;
+                    if (e.isPrimary) { fingers.clear(); pinching = false; }
+                    fingers.add(e.pointerId);
+                    if (fingers.size < 2) return;
+                    pinching = true;
+                    e.stopPropagation();
+                    [els.zoneLeft, els.zoneRight].forEach(z => z.dispatchEvent(new PointerEvent('pointercancel')));
+                    stopPeelAnimation();
+                }, true);
+                ['pointermove', 'pointerup', 'pointercancel'].forEach(type => reader.addEventListener(type, e => {
+                    if (pinching && e.isTrusted) e.stopPropagation();
+                }, true));
+                const toggle = () => setZoom(state.zoom > 1.01 ? 1 : 2);
+                els.viewerContainer.addEventListener('dblclick', toggle);
+                els.zoneCenter.addEventListener('dblclick', toggle);
+                els.viewerContainer.addEventListener('wheel', e => {
+                    if (!e.ctrlKey) return;
+                    e.preventDefault();
+                    setZoom(state.zoom * (e.deltaY < 0 ? 1.1 : 0.9));
+                }, { passive: false });
+            }
+            setupZoomControls();
+
+
+            function toggleSidebar(forceState) {
+                state.sidebarOpen = typeof forceState === 'boolean' ? forceState : !state.sidebarOpen;
+                if (state.sidebarOpen) {
+                    els.thumbnailSidebar.classList.remove('-ml-56', 'sm:-ml-64');
+                    els.thumbnailSidebar.classList.add('ml-0');
+                } else {
+                    els.thumbnailSidebar.classList.remove('ml-0');
+                    els.thumbnailSidebar.classList.add('-ml-56', 'sm:-ml-64');
+                }
+            }
+
+            function toggleToolbars() {
+                state.toolbarsVisible = !state.toolbarsVisible;
+                els.topToolbar.classList.toggle('toolbar-hidden-top', !state.toolbarsVisible);
+                els.bottomToolbar.classList.toggle('toolbar-hidden-bottom', !state.toolbarsVisible);
+            }
+
+            function toggleFullscreen() {
+                if (!document.fullscreenElement) {
+                    document.documentElement.requestFullscreen().catch(() => {
+                        showToast('Layar penuh dibatasi oleh browser perangkat ini.', 'info');
+                    });
+                } else {
+                    document.exitFullscreen().catch(() => {});
+                }
+            }
+
+            // ==================== EVENT LISTENERS ====================
+            els.librarySearchInput.addEventListener('input', e => {
+                state.librarySearch = e.target.value;
+                renderLibraryGrid();
+            });
+
+            els.libFilterBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    state.libraryFilter = btn.dataset.libFilter;
+                    els.libFilterBtns.forEach(b => {
+                        const active = b === btn;
+                        b.classList.toggle('bg-[#FDFBF7]', active);
+                        b.classList.toggle('text-[#24211E]', active);
+                        b.classList.toggle('font-semibold', active);
+                        b.classList.toggle('shadow-sm', active);
+                        b.classList.toggle('text-[#6E665B]', !active);
+                        b.classList.toggle('font-medium', !active);
+                    });
+                    renderLibraryGrid();
+                });
+            });
+
+            els.closeRenameBtn.addEventListener('click', closeRenameModal);
+            els.cancelRenameBtn.addEventListener('click', closeRenameModal);
+            els.saveRenameBtn.addEventListener('click', commitRename);
+            els.renameInput.addEventListener('keydown', e => {
+                if (e.key === 'Enter') commitRename();
+                if (e.key === 'Escape') closeRenameModal();
+            });
+
+            // Desktop & Mobile Library Buttons
+            [els.browseBtn, els.browseBtnMobile].forEach(btn => {
+                if (btn) {
+                    btn.addEventListener('click', e => {
+                        e.stopPropagation();
+                        els.fileInput.click();
+                    });
+                }
+            });
+
+            [els.demoBtn, els.demoBtnMobile].forEach(btn => {
+                if (btn) {
+                    btn.addEventListener('click', e => {
+                        e.stopPropagation();
+                        generateSampleComic();
+                    });
+                }
+            });
+
+            els.fileInput.addEventListener('change', e => {
+                if (e.target.files && e.target.files.length > 0) {
+                    handleMultipleFiles(e.target.files);
+                }
+            });
+
+            // Drag-and-drop on Desktop Library
+            let dragDepth = 0;
+            ['dragenter', 'dragover'].forEach(evtName => {
+                els.landingScreen.addEventListener(evtName, e => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (evtName === 'dragenter') dragDepth++;
+                    els.libraryDropOverlay.classList.remove('hidden');
+                });
+            });
+
+            els.landingScreen.addEventListener('dragleave', e => {
+                e.preventDefault();
+                e.stopPropagation();
+                dragDepth = Math.max(0, dragDepth - 1);
+                if (dragDepth === 0) {
+                    els.libraryDropOverlay.classList.add('hidden');
+                }
+            });
+
+            els.landingScreen.addEventListener('drop', e => {
+                e.preventDefault();
+                e.stopPropagation();
+                dragDepth = 0;
+                els.libraryDropOverlay.classList.add('hidden');
+                const files = e.dataTransfer && e.dataTransfer.files;
+                if (files && files.length > 0) {
+                    handleMultipleFiles(files);
+                }
+            });
+
+            // Reader toolbar controls
+            els.closeReaderBtn.addEventListener('click', closeReader);
+            els.toggleSidebarBtn.addEventListener('click', () => toggleSidebar());
+
+            els.modeBtns.forEach(btn => {
+                btn.addEventListener('click', () => setViewMode(btn.dataset.mode));
+            });
+
+            els.coverOffsetBtn.addEventListener('click', () => {
+                state.coverOffset = !state.coverOffset;
+                updateUIState();
+                renderCurrentView();
+            });
+
+            if (els.coverOffsetBtnMobile) {
+                els.coverOffsetBtnMobile.addEventListener('click', () => {
+                    state.coverOffset = !state.coverOffset;
+                    updateUIState();
+                    renderCurrentView();
+                });
+            }
+
+            els.directionBtn.addEventListener('click', () => {
+                state.direction = state.direction === 'ltr' ? 'rtl' : 'ltr';
+                updateUIState();
+                renderCurrentView();
+                showToast(`Arah baca diubah ke ${state.direction === 'rtl' ? 'Manga (Kanan ke Kiri)' : 'Barat (Kiri ke Kanan)'}`, 'info');
+            });
+
+            els.peelToggleBtn.addEventListener('click', () => {
+                state.peelEnabled = !state.peelEnabled;
+                if (!state.peelEnabled) stopPeelAnimation();
+                updateUIState();
+                showToast(`Efek kelupas halaman 3D: ${state.peelEnabled ? 'Aktif' : 'Nonaktif'}`, 'info');
+            });
+
+            els.fitBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    setFitMode(btn.dataset.fit);
+                    closeSettingsPopover();
+                });
+            });
+
+            if (els.zoomOutBtn) els.zoomOutBtn.addEventListener('click', () => adjustZoom(-0.15));
+            if (els.zoomInBtn) els.zoomInBtn.addEventListener('click', () => adjustZoom(0.15));
+            if (els.zoomOutBtnMobile) els.zoomOutBtnMobile.addEventListener('click', () => adjustZoom(-0.15));
+            if (els.zoomInBtnMobile) els.zoomInBtnMobile.addEventListener('click', () => adjustZoom(0.15));
+            if (els.zoomResetBtnMobile) els.zoomResetBtnMobile.addEventListener('click', () => {
+                state.zoom = 1.0;
+                updateUIState();
+                renderCurrentView();
+            });
+
+            els.readerMoreBtn.addEventListener('click', e => {
+                e.stopPropagation();
+                toggleSettingsPopover();
+            });
+            els.closeSettingsPopoverBtn.addEventListener('click', closeSettingsPopover);
+
+            els.fullscreenBtn.addEventListener('click', toggleFullscreen);
+            if (els.fullscreenBtnMobile) {
+                els.fullscreenBtnMobile.addEventListener('click', () => {
+                    closeSettingsPopover();
+                    toggleFullscreen();
+                });
+            }
+
+            els.shortcutsBtn.addEventListener('click', () => els.shortcutsModal.classList.remove('hidden'));
+            els.closeShortcutsBtn.addEventListener('click', () => els.shortcutsModal.classList.add('hidden'));
+            els.shortcutsModal.addEventListener('click', e => {
+                if (e.target === els.shortcutsModal) els.shortcutsModal.classList.add('hidden');
+            });
+
+            els.prevPageBtn.addEventListener('click', () => prevPage(true));
+            els.nextPageBtn.addEventListener('click', () => nextPage(true));
+
+            els.pageSlider.addEventListener('input', e => {
+                goToPage(Number(e.target.value), false);
+            });
+
+            // Webtoon scroll tracking
+            let scrollTicking = false;
+            els.viewerContainer.addEventListener('scroll', () => {
+                if (state.viewMode !== 'webtoon' || scrollTicking) return;
+                scrollTicking = true;
+                requestAnimationFrame(() => {
+                    const imgs = els.webtoonStage.querySelectorAll('.webtoon-page');
+                    const viewportMid = window.innerHeight / 2;
+                    let closestIdx = state.currentIndex;
+                    let minDist = Infinity;
+
+                    imgs.forEach(img => {
+                        const rect = img.getBoundingClientRect();
+                        const imgMid = rect.top + rect.height / 2;
+                        const dist = Math.abs(imgMid - viewportMid);
+                        if (dist < minDist) {
+                            minDist = dist;
+                            closestIdx = Number(img.dataset.index);
+                        }
+                    });
+
+                    if (closestIdx !== state.currentIndex) {
+                        state.currentIndex = closestIdx;
+                        updatePaginationUI();
+                    }
+                    scrollTicking = false;
+                });
+            }, { passive: true });
+
+            // Keyboard Shortcuts (Desktop)
+            document.addEventListener('keydown', e => {
+                if (els.readerScreen.classList.contains('hidden')) return;
+                if (e.target.tagName === 'INPUT') return;
+
+                switch (e.key) {
+                    case 'ArrowRight':
+                        e.preventDefault();
+                        state.direction === 'ltr' ? nextPage(true) : prevPage(true);
+                        break;
+                    case 'ArrowLeft':
+                        e.preventDefault();
+                        state.direction === 'ltr' ? prevPage(true) : nextPage(true);
+                        break;
+                    case ' ':
+                        e.preventDefault();
+                        e.shiftKey ? prevPage(true) : nextPage(true);
+                        break;
+                    case '1':
+                        setViewMode('single');
+                        break;
+                    case '2':
+                        setViewMode('double');
+                        break;
+                    case '3':
+                        setViewMode('webtoon');
+                        break;
+                    case 'm':
+                    case 'M':
+                        els.directionBtn.click();
+                        break;
+                    case 'p':
+                    case 'P':
+                        els.peelToggleBtn.click();
+                        break;
+                    case 't':
+                    case 'T':
+                        toggleSidebar();
+                        break;
+                    case 'f':
+                    case 'F':
+                        toggleFullscreen();
+                        break;
+                    case '+':
+                    case '=':
+                        adjustZoom(0.15);
+                        break;
+                    case '-':
+                    case '_':
+                        adjustZoom(-0.15);
+                        break;
+                    case '0':
+                        state.zoom = 1.0;
+                        updateUIState();
+                        renderCurrentView();
+                        break;
+                    case '?':
+                        els.shortcutsModal.classList.toggle('hidden');
+                        break;
+                    case 'Escape':
+                        closeSettingsPopover();
+                        els.shortcutsModal.classList.add('hidden');
+                        break;
+                }
+            });
+
+            window.addEventListener('resize', () => {
+                if (!els.readerScreen.classList.contains('hidden') && state.viewMode !== 'webtoon') {
+                    stopPeelAnimation();
+                    renderCurrentView();
+                }
+            });
+
+            // Initialize interactive peel handlers & load saved Library
+            setupPeelPointerHandlers();
+            refreshLibraryUI();
+        })();
+    </script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "appId": "com.bacaansann.reader",
+  "appName": "SannBaca",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#09090b"
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

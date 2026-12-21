@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SannBaca</string>
+    <string name="title_activity_main">SannBaca</string>
+    <string name="package_name">com.bacaansann.reader</string>
+    <string name="custom_url_scheme">com.bacaansann.reader</string>
+</resources>

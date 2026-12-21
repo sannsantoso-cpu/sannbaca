@@ -1,0 +1,6 @@
+{
+  "name": "BacaanSann",
+  "description": "Pembaca komik offline CBZ, CBR, CB7, CBT, dan PDF dengan rak buku lokal dan efek kelupas halaman 3D, siap dikemas menjadi aplikasi Android (APK).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
